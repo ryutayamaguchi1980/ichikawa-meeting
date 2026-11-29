@@ -3,10 +3,10 @@
 import { h } from '../ui/dom';
 import { actionBtn } from '../ui/ui';
 import { paintSatoRoom, paintTitle, drawFigureScaled } from '../gfx/scenes';
-import { judgeFit, evaluate, rankOf, satisfaction, type Evaluation, type FitResult } from '../systems/evaluation';
-import { PRODUCTS } from '../data/products';
-import { POSITIONS, ADJUSTMENTS } from '../data/floorplan';
-import { OFFICES } from '../data/offices';
+import { judgeFit, evaluate, rankOf, satisfaction, placementLabel, suzukiGood, type Evaluation, type FitResult } from '../systems/evaluation';
+import { ADJUSTMENTS } from '../data/floorplan';
+import { CMS } from '../data/offices';
+import { fmtYen } from '../core/state';
 import type { Line } from '../data/clients';
 import { audio } from '../core/audio';
 import { header, afterAction } from './common';
@@ -25,7 +25,7 @@ export function renderResult(app: App, onRestart: () => void): void {
   else renderMonitor(app);
 }
 
-function monitorLines(fit: FitResult, product: string | null): Line[] {
+function monitorLines(fit: FitResult): Line[] {
   if (fit.outcome === 'A') {
     return [
       { who: 'daughter', text: '聞いてください！ 昨日の夜、母がひとりでトイレに行けたんです。', face: 'smile' },
@@ -47,7 +47,7 @@ function monitorLines(fit: FitResult, product: string | null): Line[] {
       { who: 'player', text: `（${fit.reason}）` },
     ];
   }
-  if (product === 'walker') {
+  if (fit.items.some((i) => i.placement.product === 'walker' && (i.placement.position === 'head' || i.placement.position === 'foot'))) {
     return [
       { who: 'sato', text: '歩行車につかまって立とうとしたら、すうっと動いてしまって……。', face: 'worry' },
       { who: 'daughter', text: '部屋が狭くて、向きを変えるのも大変そうでした。', face: 'worry' },
@@ -85,8 +85,7 @@ function renderMonitor(app: App): void {
     paintSatoRoom(px, {
       rug: !p.adjustments.includes('removeRug') || fit.issues.some((i) => i.key === 'familyChange'),
       clothesCase: !p.adjustments.includes('moveCase'),
-      product: p.product,
-      position: p.position,
+      placements: p.placements,
       sato: outcome === 'C' ? 'sit' : 'stand',
       smile: outcome === 'A',
       daughter: true,
@@ -98,13 +97,16 @@ function renderMonitor(app: App): void {
   ui.overlay.append(h('div', { class: `outcome-badge rank-${outcome}` }, h('span', { class: 'ob-letter' }, outcome), h('span', { class: 'ob-text' }, OUTCOME_TITLE[outcome])));
 
   const ev = evaluate(s)!;
-  const key = `${s.day}:${p.product}:${p.position}:${p.adjustments.join(',')}:${p.explainFamily}:${st.reproposed}`;
+  const key = `${s.day}:${JSON.stringify(p.placements)}:${p.adjustments.join(',')}:${p.explainFamily}:${st.reproposed}`;
   const play = shownFor !== key;
   shownFor = key;
 
   const canRe = !st.reproposed && outcome !== 'A';
+  const levelMark = { good: '◎', partial: '△', poor: '×', major: '危険' } as const;
   const prop = h('div', { class: 'proposal-summary window inset' },
-    h('div', {}, `福祉用具：${p.product ? PRODUCTS[p.product].name : '使わない'}${p.position ? `／${POSITIONS[p.position].label}` : ''}`),
+    p.placements.length
+      ? h('ul', { class: 'fit-list' }, ...fit.items.map((i) => h('li', { class: `fit-${i.level}` }, h('b', {}, `${levelMark[i.level]} `), placementLabel(i.placement), h('span', { class: 'fit-reason' }, i.reason))))
+      : h('div', {}, '福祉用具：なし（環境の調整のみ）'),
     h('div', {}, `環境の調整：${p.adjustments.length ? p.adjustments.map((a) => ADJUSTMENTS[a].label).join('、') : 'なし'}／説明：${p.explainFamily ? '本人・娘さん' : '本人のみ'}`),
   );
   const issues = fit.issues.length || outcome === 'C'
@@ -132,7 +134,7 @@ function renderMonitor(app: App): void {
 
   if (play) {
     audio.play(outcome === 'A' ? 'fanfare' : outcome === 'B' ? 'success' : 'warn');
-    const lines = monitorLines(fit, p.product);
+    const lines = monitorLines(fit);
     if (st.reproposed && outcome !== 'C') lines.unshift({ who: 'narration', text: '見直した内容で、もう一度動作を確かめてもらった。' });
     void afterAction(app, { lines, toasts: [] }).then(() => undefined);
   }
@@ -147,7 +149,9 @@ function renderEnding(app: App, onRestart: () => void): void {
   const total = ev?.total ?? 0;
   const rank = rankOf(total);
   const sat = satisfaction(s);
-  const trust = Math.round((s.trust.sakura + s.trust.aozora) / 2);
+  const tv = Object.values(s.trust);
+  const trust = Math.round(tv.reduce((a, b) => a + b, 0) / tv.length);
+  const totalIncome = s.income.reduce((a, b) => a + b.amount, 0);
 
   ui.paint((p) => {
     paintTitle(p, 'day');
@@ -167,8 +171,14 @@ function renderEnding(app: App, onRestart: () => void): void {
       meter('利用者満足度', sat, 'm-sat'),
       meter('ケアマネジャー信頼度', trust, 'm-trust'),
       meter('提案評価', total, 'm-prop'),
+      meter('段取り', s.dandori, 'm-dan'),
     ),
-    h('div', { class: 'trust-detail note' }, `さくら居宅 ${s.trust.sakura}　／　青空居宅 ${s.trust.aozora}`),
+    h('div', { class: 'trust-detail note' }, Object.values(CMS).map((c) => `${c.name.replace('ケアマネ', '')} ${s.trust[c.id]}`).join('　／　')),
+    h('div', { class: 'window inset' },
+      h('div', {}, `3日間のレンタル収入：${fmtYen(totalIncome)}（所持金 ${fmtYen(s.money)}）`),
+      h('div', {}, `あなたの担当でレンタル中：${s.rentals.length}点`),
+      h('div', { class: 'note' }, '収入は、生活に合った道具が使い続けられた結果です。評価の中心は生活改善です。'),
+    ),
     h('div', { class: 'group-title' }, `提案評価の内訳（${total}/100点）`),
     ev ? scoreTable(ev) : h('p', { class: 'issue major' }, '佐藤様への提案・設置まで進めませんでした。'),
     ...(ev?.notes ?? []).map((n) => h('p', { class: 'note' }, n)),
@@ -207,9 +217,10 @@ function endingLines(app: App, outcome: 'A' | 'B' | 'C', rank: string, total: nu
       { who: 'daughter', text: 'もう一度、一緒に考えていただけると助かります。', face: 'worry' },
     );
   }
+  if (s.suzuki.done) lines.push({ who: 'suzuki', text: suzukiGood(s) ? 'あなたのおかげで、また自分で買い物に行けるようになったわ。' : '歩行車、もう少し練習してみるわね。', face: suzukiGood(s) ? 'smile' : 'normal' });
   if (s.tanaka.done) lines.push({ who: 'tanaka', text: s.tanaka.neglected ? '待たされたが、まあ来てくれてよかったよ。' : 'あんたのおかげで、毎朝の散歩が楽しみだよ。', face: s.tanaka.neglected ? 'normal' : 'smile' });
   const cm = s.sato.referredBy;
-  if (cm) lines.push({ who: OFFICES[cm].cmSpeaker, text: s.trust[cm] >= 45 ? 'また何かあったら、真っ先にあなたに相談するわね。' : '次も期待していますよ。', face: s.trust[cm] >= 45 ? 'smile' : 'normal' });
+  if (cm) lines.push({ who: CMS[cm].speaker, text: s.trust[cm] >= 45 ? 'また何かあったら、真っ先にあなたに相談するわね。' : '次も期待していますよ。', face: s.trust[cm] >= 45 ? 'smile' : 'normal' });
   const S = (text: string, face: 'smile' | 'normal' | 'worry' = 'normal'): Line => ({ who: 'senior', text, face });
   if (rank === 'S') lines.push(S(`${total}点！ 本人の希望から安全確認、報告まで、文句なしよ。もう立派な相談員ね。`, 'smile'));
   else if (rank === 'A') lines.push(S(`${total}点。よく頑張ったわね。細かいところを詰めれば、もっと良くなるわ。`, 'smile'));
@@ -217,6 +228,8 @@ function endingLines(app: App, outcome: 'A' | 'B' | 'C', rank: string, total: nu
   else lines.push(S(`${total}点。悔しいわね。でも、失敗から学べるのがこの仕事のいいところよ。`, 'worry'));
   if (s.tanaka.neglected) lines.push(S('新規の依頼も大事。でも、今まで使ってくださっている方を忘れちゃだめよ。'));
   if (s.sato.reproposed) lines.push(S('モニタリングで課題を見つけて、すぐ再提案できたのは立派だったわ。'));
+  if (s.dandori >= 75) lines.push(S('毎日の予定の立て方も上手だったわ。段取りは信頼につながるのよ。', 'smile'));
+  else if (s.dandori < 50) lines.push(S('一日の段取りはまだまだね。朝のうちに、どこを回るか決めておくといいわ。'));
   lines.push(S('福祉用具は、置いて終わりじゃない。その人の「できる」を増やす道具よ。これからもよろしくね。', 'smile'));
   return lines;
 }

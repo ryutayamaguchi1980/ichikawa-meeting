@@ -6,6 +6,8 @@ import { drawBar, drawTachi, drawWalker, drawPlanIcon } from './items';
 import type { Speaker } from '../data/clients';
 import type { ProductId } from '../data/products';
 import type { PositionId } from '../data/floorplan';
+import type { Placement } from '../core/state';
+import { CMS, OFFICES, type CmId } from '../data/offices';
 import { PLAN, POSITIONS } from '../data/floorplan';
 
 export const SW = 320;
@@ -229,7 +231,7 @@ export function paintStore(p: Pix, hour: number): void {
 
 // ---------------------------------------------------------------- 居宅事業所
 
-export function paintOffice(p: Pix, office: 'sakura' | 'aozora', hour: number): void {
+export function paintOffice(p: Pix, office: 'sakura' | 'aozora', hour: number, selected?: CmId): void {
   const sak = office === 'sakura';
   const wall = sak ? ['#fbe8e4', '#f2d2cc'] : ['#e6eef8', '#ccdcee'];
   p.vgrad(0, 0, SW, 112, wall);
@@ -278,26 +280,36 @@ export function paintOffice(p: Pix, office: 'sakura' | 'aozora', hour: number): 
   p.line(186, 30, 186, 23, C.inkSoft);
   // 床
   planks(p, 112, 68, sak ? '#d8b49a' : '#c8b8a0', sak ? '#c49a80' : '#b0a088', sak ? '#a8806a' : '#988870');
-  // ケアマネ（デスク奥）
-  drawFigureScaled(p, sak ? 'takahashi' : 'ito', 186, 138, 2, 'stand', false);
-  // デスク
-  p.rect(110, 124, 160, 8, C.ink);
-  p.rect(111, 125, 158, 6, '#e8e0d0');
-  p.rect(116, 131, 148, 34, C.ink);
-  p.rect(117, 132, 146, 32, sak ? '#c89a84' : '#8a96a8');
-  p.rect(117, 132, 146, 2, sak ? '#dcb09a' : '#a4b0c0');
-  // PC
-  p.box(126, 96, 34, 26, '#40444e', C.ink);
-  p.rect(129, 99, 28, 18, sak ? '#ffe4ea' : '#d6e8fa');
-  p.dashed(132, 103, 20, '#9a9aa8', 3, 1);
-  p.dashed(132, 108, 14, '#9a9aa8', 3, 1);
-  p.rect(140, 122, 6, 3, C.ink);
-  // 書類・電話
-  p.box(214, 116, 22, 8, C.white, C.inkSoft);
-  p.box(218, 112, 22, 8, '#fffbe8', C.inkSoft);
-  p.box(244, 114, 16, 10, '#3a3a44', C.ink);
-  p.rect(246, 112, 12, 3, '#3a3a44');
-  p.box(160, 116, 8, 8, sak ? C.pink2 : C.blue1, C.ink);
+  // ケアマネ（デスク奥に並んで座る）
+  for (const id of OFFICES[office].cms) {
+    const cm = CMS[id];
+    drawFigureScaled(p, cm.speaker as Person, cm.seatX, 140, 2, 'stand', false);
+    if (id === selected) {
+      // 話しかけている相手のしるし
+      const x = cm.seatX;
+      p.rect(x - 4, 6, 9, 3, C.ink);
+      p.rect(x - 3, 9, 7, 2, C.ink);
+      p.rect(x - 2, 11, 5, 2, C.ink);
+      p.rect(x - 1, 13, 3, 2, C.ink);
+      p.rect(x - 3, 7, 7, 1, C.yellow);
+      p.rect(x - 2, 9, 5, 2, C.yellow);
+      p.rect(x - 1, 11, 3, 2, C.yellow);
+    }
+  }
+  // 長いデスク
+  p.rect(40, 124, 270, 8, C.ink);
+  p.rect(41, 125, 268, 6, '#e8e0d0');
+  p.rect(46, 131, 258, 34, C.ink);
+  p.rect(47, 132, 256, 32, sak ? '#c89a84' : '#8a96a8');
+  p.rect(47, 132, 256, 2, sak ? '#dcb09a' : '#a4b0c0');
+  for (let x = 60; x < 300; x += 64) p.box(x, 138, 44, 22, sak ? '#c89a84' : '#8a96a8', sak ? '#a8806a' : '#6a7688');
+  // 机の上の小物（席ごと）
+  for (const id of OFFICES[office].cms) {
+    const x = CMS[id].seatX;
+    p.box(x - 30, 112, 22, 12, '#40444e', C.ink);
+    p.rect(x - 28, 114, 18, 7, sak ? '#ffe4ea' : '#d6e8fa');
+    p.box(x + 12, 118, 16, 6, C.white, C.inkSoft);
+  }
   plant(p, 300, 170);
 }
 
@@ -306,8 +318,7 @@ export function paintOffice(p: Pix, office: 'sakura' | 'aozora', hour: number): 
 export interface SatoRoomOpts {
   rug: boolean;
   clothesCase: boolean;
-  product: ProductId | null;
-  position: PositionId | null;
+  placements: Placement[];
   sato: 'sit' | 'stand' | 'none';
   smile?: boolean;
   daughter?: boolean;
@@ -320,17 +331,17 @@ export function paintSatoRoom(p: Pix, o: SatoRoomOpts): void {
   // 天井
   p.vgrad(0, 0, SW, 30, ['#e6d6b8', '#f2e6cc']);
   p.rect(0, 28, SW, 3, C.wood3);
-  // 梁（足元側の上）
-  p.rect(140, 0, 96, 21, C.ink);
-  p.rect(141, 0, 94, 20, C.wood2);
-  p.rect(141, 0, 94, 3, C.wood1);
-  p.rect(141, 17, 94, 3, C.wood3);
-  for (let x = 146; x < 232; x += 13) p.hline(x, 9, 6, C.wood3);
-  // 照明（枕側）
-  p.rect(74, 0, 2, 6, C.inkSoft);
-  p.ellipse(75, 10, 13, 5, C.ink);
-  p.ellipse(75, 9, 12, 4, o.evening ? '#fff2b8' : '#f8f4ea');
-  p.hline(64, 12, 22, '#e8dcc0');
+  // 梁（枕元側の上）
+  p.rect(36, 0, 96, 21, C.ink);
+  p.rect(37, 0, 94, 20, C.wood2);
+  p.rect(37, 0, 94, 3, C.wood1);
+  p.rect(37, 17, 94, 3, C.wood3);
+  for (let x = 42; x < 128; x += 13) p.hline(x, 9, 6, C.wood3);
+  // 照明（足元側。天井は石膏ボード）
+  p.rect(190, 0, 2, 8, C.inkSoft);
+  p.ellipse(191, 12, 13, 5, C.ink);
+  p.ellipse(191, 11, 12, 4, o.evening ? '#fff2b8' : '#f8f4ea');
+  p.hline(180, 14, 22, '#e8dcc0');
   // 壁
   p.vgrad(0, 31, SW, 111, ['#f4e6cc', '#ead6b2']);
   for (let y = 36; y < 140; y += 10) for (let x = (y / 10) % 2 ? 4 : 10; x < SW; x += 12) p.px(x, y, '#e2caa2');
@@ -399,12 +410,13 @@ export function paintSatoRoom(p: Pix, o: SatoRoomOpts): void {
     p.rect(214, 146, 10, 4, '#a04a3a');
     p.line(214, 146, 222, 142, C.ink);
   }
-  // 福祉用具
-  drawRoomProduct(p, o.product, o.position, o.unstable);
+  // 福祉用具（奥から順に）
+  const order: PositionId[] = ['hall', 'door', 'foot', 'head'];
+  for (const pos of order) for (const pl of o.placements.filter((x) => x.position === pos)) drawRoomProduct(p, pl.product, pl.position, o.unstable);
   // 人物
-  if (o.daughter) drawFigureScaled(p, 'daughter', 264, 172, 2, 'stand', !!o.smile);
-  if (o.sato === 'sit') drawFigureScaled(p, 'sato', 150, 142, 2, 'sit', !!o.smile);
-  if (o.sato === 'stand') drawFigureScaled(p, 'sato', o.product && o.position === 'foot' ? 176 : 150, 156, 2, 'stand', !!o.smile);
+  if (o.daughter) drawFigureScaled(p, 'daughter', 214, 172, 2, 'stand', !!o.smile);
+  if (o.sato === 'sit') drawFigureScaled(p, 'sato', 106, 142, 2, 'sit', !!o.smile);
+  if (o.sato === 'stand') drawFigureScaled(p, 'sato', 106, 156, 2, 'stand', !!o.smile);
   // 夜の雰囲気
   if (o.evening) {
     p.ctx.fillStyle = 'rgba(30,30,80,0.22)';
@@ -412,31 +424,40 @@ export function paintSatoRoom(p: Pix, o: SatoRoomOpts): void {
   }
 }
 
-function drawRoomProduct(p: Pix, product: ProductId | null, pos: PositionId | null, unstable?: boolean): void {
-  if (!product || !pos) return;
-  const x = pos === 'head' ? 44 : pos === 'foot' ? 202 : pos === 'door' ? 246 : 280;
+function drawRoomProduct(p: Pix, product: ProductId, pos: PositionId, unstable?: boolean): void {
+  if (pos === 'toilet') return; // トイレは寝室からは見えない（間取り図で表示）
+  if (pos === 'hall') {
+    if (product === 'bar') drawBar(p, 284, 46, 132, 0.8);
+    else if (product === 'tachi' || product === 'frame') drawTachi(p, 284, 138, 0.7);
+    else drawWalker(p, 284, 138, 0.7);
+    return;
+  }
+  const x = pos === 'head' ? 70 : pos === 'foot' ? 190 : 242;
   if (product === 'bar') {
-    if (pos === 'hall') {
-      drawBar(p, 278, 46, 132, 0.8);
-    } else {
-      drawBar(p, x, pos === 'foot' ? 21 : 30, 146, 1.4);
-      if (unstable) {
-        for (const yy of [30, 60]) {
-          p.line(x - 10, yy, x - 6, yy + 4, C.red);
-          p.line(x + 10, yy, x + 6, yy + 4, C.red);
-        }
+    drawBar(p, x, pos === 'head' ? 21 : 30, 148, 1.4);
+    if (unstable && pos === 'foot') {
+      for (const yy of [36, 64]) {
+        p.line(x - 10, yy, x - 6, yy + 4, C.red);
+        p.line(x + 10, yy, x + 6, yy + 4, C.red);
       }
     }
-  } else if (product === 'tachi') {
-    drawTachi(p, pos === 'hall' ? 280 : x - 6, pos === 'hall' ? 138 : 156, pos === 'hall' ? 0.8 : 1.4);
+  } else if (product === 'tachi' || product === 'frame') {
+    drawTachi(p, x, 158, 1.4);
   } else {
-    drawWalker(p, pos === 'hall' ? 280 : x - 10, pos === 'hall' ? 138 : 162, pos === 'hall' ? 0.8 : 1.4);
+    drawWalker(p, x - 6, 162, 1.4);
   }
 }
 
 // ---------------------------------------------------------------- 田中様宅（居間）
 
-export function paintTanakaRoom(p: Pix, adjusted: boolean, smile: boolean): void {
+export interface LivingOpts {
+  who: 'tanaka' | 'suzuki';
+  walker: boolean;
+  adjusted: boolean;
+  smile: boolean;
+}
+
+export function paintLivingRoom(p: Pix, o: LivingOpts): void {
   p.vgrad(0, 0, SW, 120, ['#efe0c0', '#e2cfa8']);
   // 鴨居と柱
   p.rect(0, 14, SW, 6, C.wood3);
@@ -472,20 +493,23 @@ export function paintTanakaRoom(p: Pix, adjusted: boolean, smile: boolean): void
   p.rect(66, 152, 4, 14, C.wood4);
   p.box(42, 140, 10, 7, C.white, C.inkSoft);
   // 歩行車
-  drawWalker(p, 124, 152, 1.6);
-  if (adjusted) {
+  if (o.walker) drawWalker(p, 124, 152, 1.6);
+  if (o.walker && o.adjusted) {
     p.rect(98, 92, 4, 4, C.yellow);
     p.rect(148, 92, 4, 4, C.yellow);
   }
-  // 田中さん
-  drawFigureScaled(p, 'tanaka', 186, 158, 2, 'stand', smile);
+  if (o.who === 'suzuki' && !o.walker) {
+    // 杖
+    p.line(204, 118, 208, 158, C.wood4);
+    p.line(205, 118, 209, 158, C.wood3);
+  }
+  drawFigureScaled(p, o.who, 186, 158, 2, 'stand', o.smile);
 }
 
 // ---------------------------------------------------------------- 間取り図
 
 export interface PlanOpts {
-  product: ProductId | null;
-  position: PositionId | null;
+  placements: Placement[];
   rug: boolean;
   clothesCase: boolean;
   showBeam: boolean;
@@ -505,9 +529,11 @@ export function paintPlan(p: Pix, o: PlanOpts): void {
   for (let x = PLAN.bedroom.x; x < PLAN.bedroom.x + PLAN.bedroom.w; x += 12) p.vline(x, PLAN.bedroom.y, PLAN.bedroom.h, '#d6ae7a');
   room(PLAN.hall, '#d8b484');
   room(PLAN.toilet, '#e6eef0');
-  // 部屋の接続部
+  // 部屋の接続部（寝室の扉・トイレの入口）
   p.rect(PLAN.door.x - 2, PLAN.door.y, 12, PLAN.door.h, '#d8b484');
-  p.rect(PLAN.hall.x + 46, PLAN.toilet.y + PLAN.toilet.h - 2, 24, 8, '#e6eef0');
+  p.rect(262, PLAN.toilet.y + PLAN.toilet.h - 2, 28, 14, '#e6eef0');
+  // 開き戸の軌跡
+  p.line(PLAN.door.x + 2, PLAN.door.y, PLAN.door.x - 16, PLAN.door.y + 12, C.wood4);
   // 便器
   p.ellipse(276, 62, 8, 10, C.ink);
   p.ellipse(276, 62, 7, 9, C.white);
@@ -543,18 +569,18 @@ export function paintPlan(p: Pix, o: PlanOpts): void {
     p.dashed(PLAN.bedroom.x, PLAN.beamY, PLAN.bedroom.w, C.wood4, 4, 2);
     p.dashed(PLAN.bedroom.x, PLAN.beamY + 1, PLAN.bedroom.w, C.wood4, 4, 2);
   }
-  // 動線（ベッド→トイレ）
+  // 動線（ベッド→扉→廊下→トイレ）
   if (o.showRoute) {
-    const pts: [number, number][] = [[84, 122], [150, 122], [196, 118], [240, 118], [258, 112], [262, 100]];
+    const pts: [number, number][] = [[86, 64], [140, 80], [186, 128], [214, 132], [250, 132], [272, 118], [276, 78]];
     for (let i = 0; i < pts.length - 1; i++) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
       const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
       for (let k = 0; k < n; k += 4) p.rect(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, 2, 2, '#4f9e86');
     }
   }
-  // 選択中の商品
-  if (o.product && o.position) {
-    const pos = POSITIONS[o.position];
-    drawPlanIcon(p, o.product, pos.x, pos.y);
+  // 提案中の福祉用具
+  for (const pl of o.placements) {
+    const pos = POSITIONS[pl.position];
+    drawPlanIcon(p, pl.product, pos.x, pos.y);
   }
 }

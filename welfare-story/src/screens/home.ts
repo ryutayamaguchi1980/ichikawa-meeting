@@ -2,14 +2,17 @@
 
 import { h } from '../ui/dom';
 import { actionBtn } from '../ui/ui';
-import { paintSatoRoom, paintTanakaRoom } from '../gfx/scenes';
-import { SATO_CHECKS, SATO_PROFILE, TANAKA_CHECKS, TANAKA_PROFILE, TANAKA_ACTIONS, type TanakaActionId } from '../data/clients';
+import { paintSatoRoom, paintLivingRoom } from '../gfx/scenes';
+import { SATO_CHECKS, SATO_PROFILE, TANAKA_CHECKS, TANAKA_PROFILE, TANAKA_ACTIONS, SUZUKI_CHECKS, SUZUKI_PROFILE, SUZUKI_OPTIONS, type TanakaActionId, type SuzukiOptionId } from '../data/clients';
+import { PRODUCTS, type ProductId } from '../data/products';
 import { judgeFit } from '../systems/evaluation';
 import { header, travelGroup, afterAction } from './common';
 import type { App } from './app';
 
 export function renderHome(app: App): void {
-  if (app.game.s.location === 'tanakaHome') renderTanaka(app);
+  const loc = app.game.s.location;
+  if (loc === 'tanakaHome') renderTanaka(app);
+  else if (loc === 'suzukiHome') renderSuzuki(app);
   else renderSato(app);
 }
 
@@ -26,8 +29,7 @@ function renderSato(app: App): void {
     paintSatoRoom(px, {
       rug: !(showProduct && adj.includes('removeRug')),
       clothesCase: !(showProduct && adj.includes('moveCase')),
-      product: showProduct ? p?.product ?? null : null,
-      position: showProduct ? p?.position ?? null : null,
+      placements: showProduct ? visiblePlacements(app) : [],
       sato: 'sit',
       smile: mode === 'after' && fit?.outcome === 'A',
       unstable: mode === 'after' && fit?.major,
@@ -44,7 +46,7 @@ function renderSato(app: App): void {
           void ui.say([{ who: 'narration', text: `【確認済み】${c.memo}` }]);
           return;
         }
-        const why = game.canSpend(c.minutes);
+        const why = game.canSpend(game.checkMinutes(c.minutes));
         if (why) {
           void ui.say([{ who: 'narration', text: why }]);
           return;
@@ -56,7 +58,7 @@ function renderSato(app: App): void {
 
   const checklist = h('ul', { class: 'checklist' }, ...SATO_CHECKS.map((c) => {
     const done = st.checks.includes(c.id);
-    return h('li', { class: done ? 'ok' : '' }, h('span', { class: 'mark' }, done ? '✓' : '・'), `${c.label}`, h('span', { class: 'min' }, done ? '確認済' : `${c.minutes}分`));
+    return h('li', { class: done ? 'ok' : '' }, h('span', { class: 'mark' }, done ? '✓' : '・'), `${c.label}`, h('span', { class: 'min' }, done ? '確認済' : `${game.checkMinutes(c.minutes)}分`));
   }));
 
   const memo = () =>
@@ -142,7 +144,7 @@ function renderTanaka(app: App): void {
   const { ui, game } = app;
   const t = game.s.tanaka;
   const good = t.actions.includes('height') && t.actions.includes('brake');
-  ui.paint((px) => paintTanakaRoom(px, t.actions.includes('height'), t.done && good));
+  ui.paint((px) => paintLivingRoom(px, { who: 'tanaka', walker: true, adjusted: t.actions.includes('height'), smile: t.done && good }));
   ui.clearOverlay();
   if (!t.done) {
     for (const c of TANAKA_CHECKS) {
@@ -152,7 +154,7 @@ function renderTanaka(app: App): void {
           void ui.say([{ who: 'narration', text: `【確認済み】${c.memo}` }]);
           return;
         }
-        const why = game.canSpend(c.minutes);
+        const why = game.canSpend(game.checkMinutes(c.minutes));
         if (why) {
           void ui.say([{ who: 'narration', text: why }]);
           return;
@@ -220,6 +222,104 @@ function renderTanaka(app: App): void {
             sub: '20分',
             primary: t.checks.length >= 2,
             disabled: t.checks.length === 0 ? 'まずは田中様の様子を確認しましょう。' : null,
+            onClick: decide,
+          }),
+    ),
+    travelGroup(app),
+  );
+}
+
+/** モニタリング後は引き上げた手すりを表示しない */
+function visiblePlacements(app: App) {
+  const st = app.game.s.sato;
+  const p = st.proposal;
+  if (!p) return [];
+  if (!st.monitored) return p.placements;
+  const rented = app.game.s.rentals.filter((r) => r.client === 'sato').length;
+  if (rented === p.placements.length) return p.placements;
+  const fit = judgeFit(p);
+  return fit.items.filter((i) => i.level !== 'poor' && i.level !== 'major').map((i) => i.placement);
+}
+
+function renderSuzuki(app: App): void {
+  const { ui, game } = app;
+  const z = game.s.suzuki;
+  const good = z.product === 'walker' && z.options.includes('height') && z.options.includes('brake');
+  ui.paint((px) => paintLivingRoom(px, { who: 'suzuki', walker: z.product === 'walker', adjusted: z.options.includes('height'), smile: z.done && good }));
+  ui.clearOverlay();
+  if (!z.done) {
+    for (const c of SUZUKI_CHECKS) {
+      const done = z.checks.includes(c.id);
+      ui.hotspot(c.hotspot, c.label, done, () => {
+        if (done) {
+          void ui.say([{ who: 'narration', text: `【確認済み】${c.memo}` }]);
+          return;
+        }
+        const why = game.canSpend(game.checkMinutes(c.minutes));
+        if (why) {
+          void ui.say([{ who: 'narration', text: why }]);
+          return;
+        }
+        void afterAction(app, game.checkSuzuki(c.id));
+      });
+    }
+  }
+  const checklist = h('ul', { class: 'checklist' }, ...SUZUKI_CHECKS.map((c) => {
+    const done = z.checks.includes(c.id);
+    return h('li', { class: done ? 'ok' : '' }, h('span', { class: 'mark' }, done ? '✓' : '・'), c.label, h('span', { class: 'min' }, done ? '確認済' : `${game.checkMinutes(c.minutes)}分`));
+  }));
+
+  const decide = () => {
+    let product: ProductId | null = null;
+    const opts = new Set<SuzukiOptionId>();
+    const prodIds: ProductId[] = ['bar', 'tachi', 'walker'];
+    const prodList = h('div', { class: 'choice-list' });
+    const optList = h('div', { class: 'choice-list' });
+    const refresh = () => {
+      prodList.replaceChildren(...prodIds.map((id) => h('button', {
+        class: `choice ${product === id ? 'on' : ''}`,
+        onclick: () => { product = id; refresh(); },
+      }, h('span', { class: 'choice-box round' }), h('span', { class: 'choice-label' }, PRODUCTS[id].name), h('span', { class: 'choice-desc' }, PRODUCTS[id].kind))));
+      optList.replaceChildren(...SUZUKI_OPTIONS.map((o) => h('button', {
+        class: `choice ${opts.has(o.id) ? 'on' : ''}`,
+        onclick: () => { if (opts.has(o.id)) opts.delete(o.id); else opts.add(o.id); refresh(); },
+      }, h('span', { class: 'choice-box' }), h('span', { class: 'choice-label' }, o.label), h('span', { class: 'choice-desc' }, o.desc))));
+    };
+    refresh();
+    const memo = h('ul', { class: 'memo' }, ...SUZUKI_CHECKS.filter((c) => z.checks.includes(c.id)).map((c) => h('li', {}, c.memo)));
+    void ui.modal('福祉用具を選んで納品する（30分）', h('div', {}, h('h3', {}, '確認できたこと'), memo, h('h3', {}, '福祉用具'), prodList, h('h3', {}, '納品のときに行うこと（歩行車の場合）'), optList), [
+      { label: 'もう少し確認する' },
+      {
+        label: '納品する',
+        primary: true,
+        onClick: () => {
+          if (!product) {
+            void ui.say([{ who: 'narration', text: '福祉用具を選んでください。' }]);
+            return;
+          }
+          const why = game.canSpend(30);
+          if (why) {
+            void ui.say([{ who: 'narration', text: why }]);
+            return;
+          }
+          void afterAction(app, game.deliverSuzuki(product, [...opts]));
+        },
+      },
+    ]);
+  };
+
+  ui.setPanel(
+    header(`${SUZUKI_PROFILE.name}様のお宅`, `${SUZUKI_PROFILE.age}歳・${SUZUKI_PROFILE.care}・${SUZUKI_PROFILE.family}`),
+    h('p', { class: 'hint' }, z.done ? '納品済み。紹介してくれたケアマネに報告しよう。' : `${SUZUKI_PROFILE.summary} 気になるところをタップしよう。`),
+    z.done ? null : checklist,
+    h('div', { class: 'btn-grid' },
+      z.done
+        ? actionBtn(ui, { label: '様子を伺う', sub: '時間は進みません', onClick: () => void ui.say([{ who: 'suzuki', text: good ? '昨日はスーパーまで行けたのよ。ありがとう。' : 'まだ少し不安だけど、頑張ってみるわね。', face: good ? 'smile' : 'normal' }]) })
+        : actionBtn(ui, {
+            label: '福祉用具を選んで納品する',
+            sub: '30分',
+            primary: z.checks.length >= 2,
+            disabled: !z.checks.includes('gait') ? '歩き方を確認していないので、合う福祉用具を選べません。' : null,
             onClick: decide,
           }),
     ),

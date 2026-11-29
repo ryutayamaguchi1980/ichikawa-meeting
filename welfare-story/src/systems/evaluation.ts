@@ -1,9 +1,10 @@
 // 提案の適合判定と採点
 // 判定の数値・文言は data/rules.ts（仮実装）を参照する。
 
-import type { GameState, Outcome, Proposal } from '../core/state';
+import type { GameState, Outcome, Placement, Proposal } from '../core/state';
 import type { SatoCheckId } from '../data/clients';
 import { PRODUCTS } from '../data/products';
+import { POSITIONS } from '../data/floorplan';
 import {
   FIT_TABLE,
   NO_PRODUCT_REASON,
@@ -12,8 +13,8 @@ import {
   SCORE_MAX,
   MAJOR_SAFETY_CAP,
   REPROPOSAL_RECOVERY,
-  SUITABLE_PRODUCTS,
   type FitLevel,
+  type NeedId,
 } from '../data/rules';
 
 export interface Issue {
@@ -22,31 +23,43 @@ export interface Issue {
   fix: string;
 }
 
-export interface FitResult {
+export interface PlacementFit {
+  placement: Placement;
   level: FitLevel;
-  solvesStandup: boolean;
+  covers?: NeedId;
   reason: string;
+}
+
+export interface FitResult {
+  items: PlacementFit[];
+  covered: NeedId[];
+  solvesStandup: boolean;
   major: boolean;
+  majorReasons: string[];
+  /** C判定の理由（主訴が解決しない、重大な問題など） */
+  reason: string;
   issues: Issue[];
   outcome: Outcome;
 }
 
-export function judgeFit(p: Proposal): FitResult {
-  let level: FitLevel = 'poor';
-  let solves = false;
-  let reason = NO_PRODUCT_REASON;
-  if (p.product && p.position) {
-    const rule = FIT_TABLE[p.product][p.position];
-    level = rule.level;
-    solves = rule.solvesStandup;
-    reason = rule.reason;
-    if (rule.unless && !p.adjustments.includes(rule.unless.adjustMissing)) {
-      level = rule.unless.level;
-      solves = rule.unless.solvesStandup;
-      reason = rule.unless.reason;
-    }
+export function judgePlacement(pl: Placement, p: Pick<Proposal, 'adjustments'>): PlacementFit {
+  const rule = FIT_TABLE[pl.product][pl.position];
+  if (rule.unless && !p.adjustments.includes(rule.unless.adjustMissing)) {
+    return { placement: pl, level: rule.unless.level, covers: rule.unless.covers, reason: rule.unless.reason };
   }
-  const major = level === 'major';
+  return { placement: pl, level: rule.level, covers: rule.covers, reason: rule.reason };
+}
+
+export function placementLabel(pl: Placement): string {
+  return `${PRODUCTS[pl.product].name}（${POSITIONS[pl.position].label}）`;
+}
+
+export function judgeFit(p: Proposal): FitResult {
+  const items = p.placements.map((pl) => judgePlacement(pl, p));
+  const major = items.some((i) => i.level === 'major');
+  const majorReasons = items.filter((i) => i.level === 'major').map((i) => i.reason);
+  const covered = [...new Set(items.filter((i) => i.level === 'good' && i.covers).map((i) => i.covers!))];
+  const solves = covered.includes('standup');
   const issues: Issue[] = [];
   if (solves && !major) {
     const rugRemoved = p.adjustments.includes('removeRug');
@@ -54,15 +67,30 @@ export function judgeFit(p: Proposal): FitResult {
     if (!p.adjustments.includes('moveCase')) issues.push({ key: 'clothesCase', ...SECONDARY_ISSUES.clothesCase });
     // 環境の変化：適切に設置しても、家族が環境を戻してしまうケース
     if (rugRemoved && !p.explainFamily) issues.push({ key: 'familyChange', ...SECONDARY_ISSUES.familyChange });
+    if (!covered.includes('door')) issues.push({ key: 'door', ...SECONDARY_ISSUES.door });
+    if (!covered.includes('toilet')) issues.push({ key: 'toilet', ...SECONDARY_ISSUES.toilet });
+    if (items.some((i) => i.level === 'poor')) issues.push({ key: 'badPlacement', ...SECONDARY_ISSUES.badPlacement });
+  }
+  let reason = '';
+  if (major) reason = majorReasons.join(' ');
+  else if (!solves) {
+    const bedTry = items.find((i) => i.placement.position === 'head' || i.placement.position === 'foot');
+    reason = bedTry ? bedTry.reason : p.placements.length ? 'ベッドからの立ち上がりを支える手すりが提案に含まれていない。' : NO_PRODUCT_REASON;
   }
   const outcome: Outcome = major || !solves ? 'C' : issues.length ? 'B' : 'A';
-  return { level, solvesStandup: solves, reason, major, issues, outcome };
+  return { items, covered, solvesStandup: solves, major, majorReasons, reason, issues, outcome };
 }
 
-/** 納品前の安全確認チェック。不足していれば理由を返す */
+/** 納品前の安全確認チェック。不足していれば項目を返す */
 export function missingSafetyChecks(p: Proposal, checks: SatoCheckId[]): SatoCheckId[] {
-  const req: SatoCheckId[] = p.product ? PRODUCTS[p.product].requiredChecks : ['standup'];
-  return req.filter((c) => !checks.includes(c));
+  const req = new Set<SatoCheckId>(['standup']);
+  for (const pl of p.placements) for (const c of PRODUCTS[pl.product].requiredChecks) req.add(c);
+  return [...req].filter((c) => !checks.includes(c));
+}
+
+/** 引き上げが必要な設置（重大な問題・使えない場所） */
+export function removableItems(fit: FitResult): PlacementFit[] {
+  return fit.items.filter((i) => i.level === 'major' || i.level === 'poor');
 }
 
 export interface ScoreItem {
@@ -99,21 +127,23 @@ function sum(items: ScoreItem[]): number {
 /** 提案そのもの（商品選定・設置）の2カテゴリを計算 */
 function proposalCategories(p: Proposal, checks: SatoCheckId[], fit: FitResult): ScoreCategory[] {
   const S = SCORE_ITEMS;
-  const prodItems: ScoreItem[] = [];
-  if (p.product && SUITABLE_PRODUCTS.includes(p.product)) {
-    prodItems.push({ label: '商品の適合', got: S.product.suitable, max: SCORE_MAX.product, note: `${PRODUCTS[p.product].name}：立ち上がりの支えとして適した手すり。` });
-  } else if (p.product === 'walker') {
-    prodItems.push({ label: '商品の適合', got: S.product.walker, max: SCORE_MAX.product, note: '歩行車は歩行の補助用。今回の主訴（立ち上がり）には合っていない。' });
-  } else {
-    prodItems.push({ label: '商品の適合', got: S.product.none, max: SCORE_MAX.product, note: '商品を使わず環境調整のみ。主訴への対策が不足。' });
-  }
+  const core = fit.items.find((i) => i.covers === 'standup' && i.level === 'good');
+  const prodItems: ScoreItem[] = [
+    core
+      ? { label: '立ち上がりの手すり', got: S.product.core, max: S.product.core, note: `${PRODUCTS[core.placement.product].name}：ベッドからの立ち上がりを支えられる。` }
+      : { label: '立ち上がりの手すり', got: 0, max: S.product.core, note: fit.reason || '主訴（ベッドからの立ち上がり）に合う提案になっていない。' },
+    item('扉の開け閉めへの対策', fit.covered.includes('door'), S.product.door, '扉の横に支えを用意した。', checks.includes('route') ? '扉を開けるときのふらつきが残っている。' : '動線を確認していないため、扉の課題に気づけなかった。'),
+    item('トイレの立ち座りへの対策', fit.covered.includes('toilet'), S.product.toilet, 'トイレでの立ち座りにも手すりを用意した。', checks.includes('route') ? 'トイレの立ち座りの課題が残っている。' : '動線を確認していないため、トイレの課題に気づけなかった。'),
+  ];
 
   const safety: ScoreItem[] = [];
   if (fit.major) {
-    safety.push({ label: '重大な安全上の問題', got: 0, max: SCORE_MAX.safety, note: `【重大】${fit.reason} この項目は0点となり、合計点にも上限がかかります。` });
+    safety.push({ label: '重大な安全上の問題', got: 0, max: SCORE_MAX.safety, note: `【重大】${fit.majorReasons.join(' ')} この項目は0点となり、合計点にも上限がかかります。` });
   } else {
-    const posPts = fit.level === 'good' ? S.safety.positionGood : fit.level === 'partial' ? S.safety.positionPartial : S.safety.positionPoor;
-    safety.push({ label: '設置場所', got: posPts, max: S.safety.positionGood, note: fit.reason });
+    const bed = fit.items.find((i) => i.placement.position === 'head' || i.placement.position === 'foot');
+    safety.push(item('立ち上がりの手すりの位置', !!core, S.safety.corePosition, core ? core.reason : '', bed ? bed.reason : 'ベッドのそばに手すりがない。'));
+    const bad = fit.items.filter((i) => i.level === 'poor');
+    safety.push(item('使えない場所への設置がない', bad.length === 0, S.safety.noBadPlacement, 'すべての手すりが、使える場所に設置されている。', bad.map((b) => `${placementLabel(b.placement)}：${b.reason}`).join(' ')));
     safety.push(item('敷物への対応', p.adjustments.includes('removeRug'), S.safety.rugHandled, '足元の敷物を片付けた。', checks.includes('rug') ? '敷物がつまずきの原因になったまま。' : '敷物を確認していないため対応できなかった。'));
     safety.push(item('通路の確保', p.adjustments.includes('moveCase'), S.safety.caseHandled, '衣装ケースを移動し、トイレまでの通路を広げた。', checks.includes('route') ? '通路の狭さが残っている。' : '動線を確認していないため、通路の問題に気づけなかった。'));
     safety.push(item('安全確認（床・天井・敷物）', checks.includes('floor') && checks.includes('rug'), S.safety.safetyChecks, '設置前に床・天井と敷物を確認した。', '床・天井または敷物の確認が不足していた。'));
@@ -160,7 +190,7 @@ export function evaluate(s: GameState): Evaluation | null {
     item('希望に沿った解決', fitFinal.solvesStandup, S.hope.solvesGoal, '立ち上がりが楽になり、トイレへ向かえるようになった。', '立ち上がりの困難が残り、希望はまだ叶っていない。'),
   ];
   const body: ScoreItem[] = [
-    item('立ち上がり動作の確認', initChecks.includes('standup'), S.body.checkedStandup, '実際の動作を見て、膝の痛みと立つ向きを把握した。', '動作を見ていない。'),
+    item('立ち上がり動作の確認', initChecks.includes('standup'), S.body.checkedStandup, '実際の動作を見て、膝の痛みと座る位置を把握した。', '動作を見ていない。'),
     item('ベッドの高さの確認', initChecks.includes('bed'), S.body.checkedBed, 'ベッドが低く、膝への負担が大きいことを把握した。', 'ベッドの高さを確認していない。'),
   ];
 
@@ -183,7 +213,7 @@ export function evaluate(s: GameState): Evaluation | null {
   const f = getFlags(s);
   const follow: ScoreItem[] = [
     item('娘さんへの説明', final.explainFamily, S.follow.family, '娘さんにも使い方と注意点を伝えた。', 'ご家族への説明が不足していた。'),
-    item('設置後のケアマネ報告', f.reportAfterInstall, S.follow.reportAfterInstall, '設置内容をケアマネに報告した。', '設置後、ケアマネに報告していない。'),
+    item('設置後のケアマネ報告', f.reportAfterInstall, S.follow.reportAfterInstall, '設置内容をケアマネに報告した。', '設置後、担当ケアマネに報告していない。'),
     item('モニタリング後の報告', f.reportAfterMonitoring, S.follow.reportAfterMonitoring, 'モニタリング結果をケアマネに伝えた。', 'モニタリング結果を報告していない。'),
     item('田中様への期日内対応', f.tanakaOnTime, S.follow.tanakaOnTime, '既存利用者の田中様にも期日内に対応した。', '田中様のモニタリングが期日に間に合わなかった。'),
   ];
@@ -217,17 +247,29 @@ export function rankOf(total: number): string {
   return 'C';
 }
 
-/** 利用者満足度（佐藤様の生活改善を中心に、田中様の対応も加味） */
+export function tanakaGood(s: GameState): boolean {
+  const a = s.tanaka.actions;
+  return a.includes('height') && a.includes('brake') && !a.includes('swap');
+}
+
+export function suzukiGood(s: GameState): boolean {
+  return s.suzuki.product === 'walker' && s.suzuki.options.includes('height') && s.suzuki.options.includes('brake');
+}
+
+/** 利用者満足度（佐藤様の生活改善を中心に、田中様・鈴木様の対応も加味） */
 export function satisfaction(s: GameState): number {
   const fit = s.sato.proposal ? judgeFit(s.sato.proposal) : null;
   const satoBase = !fit ? 20 : fit.outcome === 'A' ? 95 : fit.outcome === 'B' ? 72 : 40;
   const satoPenalty = (s.sato.reproposed ? 5 : 0) + ((s.sato.initialProposal?.day ?? 0) >= 3 ? 10 : 0);
-  const tq = s.tanaka.actions;
-  const good = tq.includes('height') && tq.includes('brake') && !tq.includes('swap');
+  const sato = satoBase - satoPenalty;
   let tanaka = 20;
   if (s.tanaka.done) {
-    tanaka = good ? 92 : tq.includes('height') || tq.includes('brake') ? 70 : 50;
+    const tq = s.tanaka.actions;
+    tanaka = tanakaGood(s) ? 92 : tq.includes('height') || tq.includes('brake') ? 70 : 50;
     if ((s.tanaka.doneDay ?? 9) > 2) tanaka -= 20;
   }
-  return Math.round((satoBase - satoPenalty) * 0.75 + tanaka * 0.25);
+  if (!s.suzuki.referred) return Math.round(sato * 0.75 + tanaka * 0.25);
+  let suzuki = 30;
+  if (s.suzuki.done) suzuki = suzukiGood(s) ? 94 : s.suzuki.product === 'walker' ? 72 : 40;
+  return Math.round(sato * 0.6 + tanaka * 0.2 + suzuki * 0.2);
 }

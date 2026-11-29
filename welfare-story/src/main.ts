@@ -9,7 +9,7 @@ import { audio } from './core/audio';
 import { DAY_INTRO } from './data/story';
 import { renderHud } from './screens/common';
 import { renderTitle } from './screens/title';
-import { renderStore } from './screens/store';
+import { renderStore, openPlanner } from './screens/store';
 import { renderOffice } from './screens/office';
 import { renderHome } from './screens/home';
 import { renderPlacement } from './screens/placement';
@@ -42,7 +42,7 @@ function render(): void {
   ui.root.dataset.screen = s.screen;
   switch (s.screen) {
     case 'store':
-      renderStore(app, endDay);
+      renderStore(app, endDay, plan);
       break;
     case 'office':
       renderOffice(app);
@@ -57,7 +57,7 @@ function render(): void {
       renderResult(app, restart);
       break;
     default:
-      renderStore(app, endDay);
+      renderStore(app, endDay, plan);
   }
   renderHud(app);
 }
@@ -72,6 +72,12 @@ async function playDayIntro(): Promise<void> {
     lines.push({ who: 'senior', text: '佐藤様の提案がまだね……。今日中に設置して、その場で様子を確かめましょう。' });
   }
   await ui.say(lines);
+  await plan();
+}
+
+async function plan(): Promise<void> {
+  await openPlanner(app);
+  render();
 }
 
 function startNew(): void {

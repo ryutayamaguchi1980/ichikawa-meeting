@@ -5,7 +5,8 @@ import { actionBtn } from '../ui/ui';
 import { audio } from '../core/audio';
 import { fmtTime, fmtDuration, DAY_END } from '../core/time';
 import { LOCATIONS, AREAS } from '../data/locations';
-import { OFFICES, type OfficeId } from '../data/offices';
+import { OFFICES, GREET_LINES, type OfficeId } from '../data/offices';
+import { fmtYen } from '../core/state';
 import type { App } from './app';
 import type { Line } from '../data/clients';
 import type { Game, Toast } from '../systems/game';
@@ -16,12 +17,14 @@ export function renderHud(app: App): void {
   hud.replaceChildren();
   if (s.screen === 'title') return;
   const left = Math.max(0, DAY_END - s.time);
-  const gauge = (id: OfficeId) =>
-    h('div', { class: 'gauge', title: `${OFFICES[id].name} 信頼度 ${s.trust[id]}` },
+  const gauge = (id: OfficeId) => {
+    const t = app.game.officeTrust(id);
+    return h('div', { class: 'gauge', title: `${OFFICES[id].name} 信頼度（平均） ${t}` },
       h('span', { class: `gauge-name ${id}` }, OFFICES[id].name.replace('居宅', '')),
-      h('span', { class: 'gauge-bar' }, h('span', { class: `gauge-fill ${id}`, style: `width:${s.trust[id]}%` })),
-      h('span', { class: 'gauge-num' }, String(s.trust[id])),
+      h('span', { class: 'gauge-bar' }, h('span', { class: `gauge-fill ${id}`, style: `width:${t}%` })),
+      h('span', { class: 'gauge-num' }, String(t)),
     );
+  };
   hud.append(
     h('div', { class: 'hud-time window small' },
       h('span', { class: 'hud-day' }, `${s.day}日目`),
@@ -29,6 +32,7 @@ export function renderHud(app: App): void {
       h('span', { class: 'hud-left' }, s.finished ? '' : `残り${fmtDuration(left)}`),
     ),
     h('div', { class: 'hud-loc window small' }, LOCATIONS[s.location].short),
+    h('div', { class: 'hud-money window small', title: '所持金' }, fmtYen(s.money)),
     h('div', { class: 'hud-trust window small' }, gauge('sakura'), gauge('aozora')),
     h('button', { class: 'hud-menu btn small', 'aria-label': 'メニュー', onclick: () => openMenu(app) }, 'メニュー'),
   );
@@ -38,10 +42,15 @@ export function openMenu(app: App): void {
   if (app.ui.busy) return;
   audio.play('click');
   const s = app.game.s;
+  const plan = app.game.todayPlan();
+  const planEl = plan.list.length
+    ? h('ol', { class: 'todo' }, ...plan.list.map((l, i) => h('li', { class: i < plan.step ? 'ok' : '' }, LOCATIONS[l].short)))
+    : h('p', { class: 'note' }, '今日は予定を立てていません。');
   const todo = h('ul', { class: 'todo' },
     h('li', { class: s.tanaka.done ? 'ok' : '' }, `田中様のモニタリング（期限：2日目）${s.tanaka.done ? ' … 済' : ''}`),
     h('li', { class: s.sato.proposal ? 'ok' : '' }, s.sato.referred ? `佐藤様のアセスメント・提案${s.sato.proposal ? ' … 済' : ''}` : '新規依頼の獲得（居宅営業）'),
     h('li', { class: s.sato.monitored ? 'ok' : '' }, `佐藤様のモニタリング（3日目）${s.sato.monitored ? ' … 済' : ''}`),
+    s.suzuki.referred ? h('li', { class: s.suzuki.done ? 'ok' : '' }, `鈴木様への訪問・納品${s.suzuki.done ? ' … 済' : ''}`) : null,
     h('li', { class: s.lunchTaken ? 'ok' : '' }, `昼休憩（60分）${s.lunchTaken ? ' … 済' : ''}`),
     h('li', { class: s.adminDone ? 'ok' : '' }, `事務処理（60分・店舗）${s.adminDone ? ' … 済' : ''}`),
   );
@@ -54,7 +63,10 @@ export function openMenu(app: App): void {
     },
   }, `音：${audio.enabled ? 'ON' : 'OFF'}`);
   const body = h('div', { class: 'menu-body' },
-    h('h3', {}, '今日のやること'), todo,
+    h('h3', {}, '今日の予定'), planEl,
+    h('h3', {}, 'やること'), todo,
+    h('h3', {}, 'お店の状況'),
+    h('p', {}, `所持金 ${fmtYen(s.money)}／レンタル中（担当分）${s.rentals.length}点／1日の見込み収入 ${fmtYen(app.game.dailyIncome())}`),
     h('h3', {}, '業務日誌'), s.journal.length ? journal : h('p', {}, 'まだ記録はありません。'),
     h('div', { class: 'menu-row' }, soundBtn, h('span', { class: 'note' }, '進行状況は自動でセーブされます。')),
   );
@@ -72,10 +84,13 @@ export function travelGroup(app: App, title = '移動する'): HTMLElement {
     h('div', { class: 'group-title' }, title),
     h('div', { class: 'btn-grid' }, ...list.map((d) => {
       const L = LOCATIONS[d.id];
-      const pending = d.id === 'tanakaHome' && !g.s.tanaka.done ? '予定あり' : d.id === 'satoHome' && g.s.day === 3 && !g.s.sato.monitored && g.s.sato.proposal ? 'モニタリング' : '';
+      const plan = g.todayPlan();
+      const next = plan.list[plan.step] === d.id;
+      const pending = next ? '次の予定' : d.id === 'tanakaHome' && !g.s.tanaka.done ? '要訪問' : d.id === 'satoHome' && g.s.day === 3 && !g.s.sato.monitored && g.s.sato.proposal ? 'モニタリング' : '';
       return actionBtn(app.ui, {
         label: L.short + (pending ? `【${pending}】` : ''),
         sub: `${AREAS[L.area]}・移動${d.minutes}分`,
+        primary: next,
         disabled: d.blocked,
         onClick: async () => {
           audio.play('move');
@@ -105,7 +120,14 @@ export function arrivalLines(g: Game): Line[] {
   switch (s.location) {
     case 'sakura':
     case 'aozora':
-      return OFFICES[s.location].greetLines;
+      return (s.visits[`${s.day}:${s.location}`] ?? 0) <= 1 ? GREET_LINES[s.location] : [];
+    case 'suzukiHome':
+      return s.suzuki.done
+        ? [{ who: 'suzuki', text: 'あら、また来てくれたの。歩行車のおかげで、毎日が楽しいわ。', face: 'smile' }]
+        : [
+            { who: 'suzuki', text: 'まあ、わざわざありがとう。鈴木です。どうぞ上がって。', face: 'smile' },
+            { who: 'player', text: '（外出が不安とのこと。まずは様子を確認しよう）' },
+          ];
     case 'tanakaHome':
       return s.tanaka.done
         ? [{ who: 'tanaka', text: 'おう、また来てくれたのか。調子はいいよ。', face: 'smile' }]

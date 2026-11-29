@@ -160,6 +160,7 @@ export class UI {
   toast(items: Toast[]): void {
     items.forEach((t, i) => {
       window.setTimeout(() => {
+        while (this.toasts.children.length >= 3) this.toasts.firstElementChild?.remove();
         const el = h('div', { class: `toast ${t.tone}` }, t.tone === 'up' ? '▲ ' : t.tone === 'down' ? '▼ ' : '★ ', t.text);
         this.toasts.append(el);
         audio.play(t.tone === 'down' ? 'warn' : t.tone === 'info' ? 'success' : 'check');

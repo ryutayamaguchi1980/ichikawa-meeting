@@ -2,7 +2,7 @@
 // ※ 移動時間はゲーム内の仮設定です。移動マップは実装せず、訪問先の選択で時間が変わります。
 
 export type AreaId = 'ekimae' | 'kawazoi';
-export type LocationId = 'store' | 'sakura' | 'aozora' | 'satoHome' | 'tanakaHome';
+export type LocationId = 'store' | 'sakura' | 'aozora' | 'satoHome' | 'tanakaHome' | 'suzukiHome';
 export type LocationKind = 'store' | 'office' | 'home';
 
 export interface LocationDef {
@@ -36,6 +36,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   tanakaHome: { id: 'tanakaHome', name: '田中正雄様のお宅', short: '田中様宅', area: 'ekimae', kind: 'home' },
   aozora: { id: 'aozora', name: '青空居宅介護支援事業所', short: '青空居宅', area: 'kawazoi', kind: 'office' },
   satoHome: { id: 'satoHome', name: '佐藤花子様のお宅', short: '佐藤様宅', area: 'kawazoi', kind: 'home' },
+  suzukiHome: { id: 'suzukiHome', name: '鈴木和子様のお宅', short: '鈴木様宅', area: 'kawazoi', kind: 'home' },
 };
 
 export function travelTime(from: LocationId, to: LocationId): number {

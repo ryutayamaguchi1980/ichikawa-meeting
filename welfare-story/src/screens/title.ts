@@ -16,7 +16,7 @@ export function renderTitle(app: App, onNew: () => void, onContinue: () => void)
     h('div', { class: 'title-logo' },
       h('div', { class: 'title-main' }, '福祉用具物語'),
       h('div', { class: 'title-sub' }, 'はじめての「ありがとう」'),
-      h('div', { class: 'title-ver' }, 'Ver.0.1'),
+      h('div', { class: 'title-ver' }, 'Ver.0.2'),
     ),
   );
   const canContinue = hasSave();

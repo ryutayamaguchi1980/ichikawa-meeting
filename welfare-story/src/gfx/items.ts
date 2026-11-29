@@ -9,6 +9,7 @@ export function drawProductIcon(p: Pix, id: ProductId): void {
   p.ellipse(24, 44, 16, 3, C.shadow);
   if (id === 'bar') drawBar(p, 24, 3, 44, 1);
   else if (id === 'tachi') drawTachi(p, 24, 44, 1);
+  else if (id === 'frame') drawFrame(p, 24, 44);
   else drawWalker(p, 24, 44, 1);
 }
 
@@ -89,6 +90,27 @@ export function drawWalker(p: Pix, cx: number, floor: number, s: number): void {
   }
 }
 
+/** トイレ用据置手すり（便器をまたぐ門形のフレーム） */
+export function drawFrame(p: Pix, cx: number, floor: number): void {
+  // 便器
+  p.ellipse(cx, floor - 10, 8, 4, C.ink);
+  p.ellipse(cx, floor - 10, 7, 3, C.white);
+  p.rect(cx - 5, floor - 10, 11, 9, C.ink);
+  p.rect(cx - 4, floor - 10, 9, 8, '#eef2f4');
+  p.rect(cx - 7, floor - 28, 15, 14, C.ink);
+  p.rect(cx - 6, floor - 27, 13, 12, '#eef2f4');
+  // フレーム
+  for (const x of [cx - 16, cx + 14]) {
+    p.rect(x - 1, floor - 26, 4, 26, C.metal4);
+    p.rect(x, floor - 26, 2, 26, C.metal1);
+    p.rect(x - 3, floor - 3, 8, 3, C.metal3);
+  }
+  for (const x of [cx - 16, cx + 9]) {
+    p.rect(x, floor - 28, 8, 4, C.ink);
+    p.rect(x + 1, floor - 27, 6, 2, C.grip);
+  }
+}
+
 /** 間取り図用の真上から見たアイコン */
 export function drawPlanIcon(p: Pix, id: ProductId, x: number, y: number): void {
   if (id === 'bar') {
@@ -102,6 +124,13 @@ export function drawPlanIcon(p: Pix, id: ProductId, x: number, y: number): void 
     p.rect(x - 6, y - 4, 2, 9, C.grip);
     p.rect(x + 4, y - 4, 2, 9, C.grip);
     p.rect(x - 6, y - 4, 12, 2, C.grip);
+  } else if (id === 'frame') {
+    p.rect(x - 9, y - 6, 3, 13, C.ink);
+    p.rect(x + 7, y - 6, 3, 13, C.ink);
+    p.rect(x - 8, y - 5, 1, 11, C.grip);
+    p.rect(x + 8, y - 5, 1, 11, C.grip);
+    p.ellipse(x, y, 5, 6, C.ink);
+    p.ellipse(x, y, 4, 5, C.white);
   } else {
     p.box(x - 7, y - 8, 15, 17, C.blue1, C.ink);
     p.rect(x - 5, y - 6, 11, 13, '#dfe8f4');

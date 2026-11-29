@@ -1,7 +1,7 @@
 // 利用者データ（すべて架空の人物・情報です）
 // ※ 身体状況・住環境の記述はゲーム用の仮設定です。専門監修のうえ差し替えてください。
 
-export type Speaker = 'player' | 'senior' | 'takahashi' | 'ito' | 'sato' | 'daughter' | 'tanaka' | 'narration';
+export type Speaker = 'player' | 'senior' | 'takahashi' | 'sasaki' | 'ito' | 'yamamoto' | 'kobayashi' | 'sato' | 'daughter' | 'tanaka' | 'suzuki' | 'narration';
 
 export interface Line {
   who: Speaker;
@@ -37,7 +37,7 @@ export const SATO_CHECKS: CheckDef<SatoCheckId>[] = [
     id: 'hope',
     label: '本人の希望',
     minutes: 10,
-    hotspot: { x: 132, y: 70, w: 34, h: 28 },
+    hotspot: { x: 88, y: 70, w: 34, h: 28 },
     lines: [
       { who: 'sato', text: '夜中にトイレへ行くたびに、娘を起こすのが申し訳なくてねえ……。', face: 'worry' },
       { who: 'sato', text: 'できることなら、自分の足でトイレまで行けるようになりたいの。', face: 'smile' },
@@ -49,20 +49,20 @@ export const SATO_CHECKS: CheckDef<SatoCheckId>[] = [
     id: 'standup',
     label: '立ち上がり動作',
     minutes: 15,
-    hotspot: { x: 128, y: 100, w: 42, h: 30 },
+    hotspot: { x: 84, y: 102, w: 44, h: 30 },
     lines: [
       { who: 'player', text: '立ち上がるところを、一度見せていただけますか？' },
-      { who: 'narration', text: '花子さんは両手でベッドの縁を押し、何度か反動をつけて、やっと立ち上がった。' },
-      { who: 'sato', text: '膝が痛くて、前かがみになれないのよ。何かにつかまれれば楽なんだけど……。', face: 'worry' },
-      { who: 'player', text: '（足元側を向いて立つ癖がある。立ってしまえば伝い歩きはできそうだ）' },
+      { who: 'narration', text: '花子さんはベッドの枕寄りに腰かけ、両手で縁を押し、何度か反動をつけて、やっと立ち上がった。' },
+      { who: 'sato', text: '膝が痛くて、前かがみになれないのよ。すぐ横に何かつかまる所があれば楽なんだけど……。', face: 'worry' },
+      { who: 'player', text: '（座る位置のすぐ横、つまり枕元側に握る所があれば立てそうだ。立ってしまえば伝い歩きはできる）' },
     ],
-    memo: '動作：膝痛で前かがみ困難。足元側を向いて立つ。つかまる所があれば立てる',
+    memo: '動作：膝痛で前かがみ困難。枕寄りに座り、すぐ横につかまる所があれば立てる',
   },
   {
     id: 'bed',
     label: 'ベッドの高さ',
     minutes: 10,
-    hotspot: { x: 40, y: 112, w: 70, h: 24 },
+    hotspot: { x: 134, y: 112, w: 60, h: 22 },
     lines: [
       { who: 'player', text: 'ベッドの高さを測らせてください。……床から座面まで約38cm。' },
       { who: 'player', text: '（低めなので膝が深く曲がる。家庭用ベッドで高さ調整はできないようだ）' },
@@ -73,13 +73,13 @@ export const SATO_CHECKS: CheckDef<SatoCheckId>[] = [
     id: 'floor',
     label: '床・天井の状態',
     minutes: 10,
-    hotspot: { x: 128, y: 6, w: 100, h: 26 },
+    hotspot: { x: 36, y: 4, w: 96, h: 24 },
     lines: [
       { who: 'player', text: '床はフローリングで平ら。たわみもない。' },
-      { who: 'player', text: '天井は……ベッドの足元側の上に梁が通っている。ここなら突っ張りが効きそうだ。' },
-      { who: 'player', text: '（枕側の天井は石膏ボードだけで照明もある。突っ張り式には向かない）' },
+      { who: 'player', text: '天井は……ベッドの枕元側の上に梁が通っている。ここなら突っ張りが効きそうだ。' },
+      { who: 'player', text: '（足元側の天井は石膏ボードだけで照明もある。突っ張り式には向かない。扉の前とトイレの天井は下地があり大丈夫そうだ）' },
     ],
-    memo: '床：平らなフローリング／天井：足元側に梁あり。枕側は石膏ボードのみ（突っ張り不可）',
+    memo: '床：平らなフローリング／天井：枕元側に梁あり。足元側は石膏ボードのみ（突っ張り不可）。扉前・トイレは可',
   },
   {
     id: 'rug',
@@ -99,11 +99,12 @@ export const SATO_CHECKS: CheckDef<SatoCheckId>[] = [
     minutes: 15,
     hotspot: { x: 252, y: 40, w: 50, h: 100 },
     lines: [
-      { who: 'player', text: '出入口から廊下を通ってトイレまで約5m。廊下は壁伝いに歩けそうだ。' },
-      { who: 'player', text: '出入口の手前に衣装ケースが置かれていて、通路が狭くなっている。' },
+      { who: 'player', text: '寝室からトイレまで約5m。廊下は壁伝いに歩けそうだ。' },
+      { who: 'player', text: '扉の手前に衣装ケースがあり、通路が狭い。重い開き戸で、開けるときに体がふらついている。' },
+      { who: 'player', text: 'トイレには手すりがない。便器のふたにつかまって立ち上がっているようだ。' },
       { who: 'daughter', text: '夜は廊下が暗くて……母が家具にぶつからないか心配なんです。', face: 'worry' },
     ],
-    memo: '動線：トイレまで約5m。出入口手前の衣装ケースで通路が狭い。夜は暗い',
+    memo: '動線：トイレまで約5m。扉前の衣装ケースで通路が狭い。扉の開閉でふらつく。トイレに手すりなし',
   },
 ];
 
@@ -164,4 +165,60 @@ export const TANAKA_ACTIONS: { id: TanakaActionId; label: string; desc: string }
   { id: 'brake', label: 'ブレーキの使い方を一緒に練習する', desc: '下り坂でのブレーキ操作を確認' },
   { id: 'swap', label: '別の歩行車への交換を提案する', desc: '商品の変更' },
   { id: 'wait', label: '今回は様子を見る', desc: '次回まで経過観察' },
+];
+
+// ---------------- 紹介で出会う利用者：鈴木和子 ----------------
+
+export type SuzukiCheckId = 'talk' | 'gait' | 'entrance';
+
+export const SUZUKI_PROFILE = {
+  name: '鈴木 和子',
+  kana: 'すずき かずこ',
+  age: 79,
+  care: '要介護1',
+  family: 'ひとり暮らし',
+  summary: '先月退院したばかり。外出が不安で、家にこもりがちになっている。',
+};
+
+export const SUZUKI_CHECKS: CheckDef<SuzukiCheckId>[] = [
+  {
+    id: 'talk',
+    label: 'お話を伺う',
+    minutes: 10,
+    hotspot: { x: 168, y: 58, w: 36, h: 40 },
+    lines: [
+      { who: 'suzuki', text: '退院してから、すっかり足が弱ってしまってねえ。', face: 'worry' },
+      { who: 'suzuki', text: '近所のスーパーくらい、また自分で歩いて行きたいのよ。', face: 'smile' },
+    ],
+    memo: '希望：近所のスーパーまで歩いて買い物に行きたい',
+  },
+  {
+    id: 'gait',
+    label: '歩き方を見る',
+    minutes: 15,
+    hotspot: { x: 200, y: 100, w: 70, h: 60 },
+    lines: [
+      { who: 'narration', text: '和子さんは杖をついて歩くが、数歩ごとに体が左右に揺れる。' },
+      { who: 'player', text: '（両手で支えられる道具のほうが安定しそうだ。休める座面があると外出しやすい）' },
+    ],
+    memo: '歩き方：杖ではふらつく。両手で支え、途中で休めるとよい',
+  },
+  {
+    id: 'entrance',
+    label: '玄関・屋外',
+    minutes: 10,
+    hotspot: { x: 226, y: 30, w: 76, h: 50 },
+    lines: [
+      { who: 'player', text: '玄関から道路まで段差は一段だけ。スーパーまでの道は平らで、ゆるい下り坂がある。' },
+      { who: 'player', text: '（下り坂ではブレーキの使い方が大事になりそうだ）' },
+    ],
+    memo: '屋外：段差は一段。道は平ら、ゆるい下り坂あり',
+  },
+];
+
+export type SuzukiOptionId = 'height' | 'brake';
+
+export const SUZUKI_OPTIONS: { id: SuzukiOptionId; label: string; desc: string }[] = [
+  { id: 'height', label: 'ハンドルの高さを体に合わせる', desc: '肘が軽く曲がる高さに' },
+  { id: 'brake', label: 'ブレーキと段差の練習をする', desc: '下り坂と玄関の段差を想定' },
 ];

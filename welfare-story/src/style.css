@@ -259,7 +259,7 @@ button { font-family: inherit; color: inherit; }
 .memo-box summary { cursor: pointer; }
 .memo-box ul { margin: 6px 0 0; padding-left: 1.2em; line-height: 1.6; }
 .memo-box li.ng { color: #a08a74; }
-.sticky-actions { position: sticky; bottom: 0; margin-top: 14px; padding: 8px 0; background: linear-gradient(transparent, var(--paper) 30%); }
+.sticky-actions { margin-top: 14px; }
 .product-detail .pd-head { display: flex; gap: 12px; align-items: center; }
 .pd-sec h3 { margin: 10px 0 2px; font-size: 14px; color: var(--wood-dark); font-weight: normal; }
 .pd-sec ul { margin: 0; padding-left: 1.2em; line-height: 1.6; font-size: 14px; }
@@ -344,8 +344,8 @@ button { font-family: inherit; color: inherit; }
 @media (max-width: 600px) {
   .hud { gap: 4px; padding: 4px; font-size: 11px; min-height: 40px; }
   .hud-clock { font-size: 16px; }
-  .hud-left { display: none; }
-  .hud-loc { padding: 3px 5px; }
+  .hud-left, .hud-loc { display: none; }
+  .hud > * { white-space: nowrap; }
   .gauge-bar { width: 40px; height: 6px; }
   .hud-menu { min-height: 28px; padding: 2px 8px; font-size: 12px; }
   .panel { padding: 8px 8px 24px; border-left-width: 0; border-right-width: 0; }
@@ -373,4 +373,44 @@ button { font-family: inherit; color: inherit; }
   .scene { width: min(100%, calc((100dvh - 140px) * 16 / 9)); }
   .dialog { min-height: 96px; }
   .dlg-face canvas { width: 64px; height: 64px; }
+}
+
+/* ---------------- Ver.0.2 追加 ---------------- */
+.hud-money { padding: 4px 8px; font-size: 13px; }
+.m-dan { background: var(--gold); }
+.cm-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.cm-chip { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; text-align: left; padding: 8px 10px; background: var(--cream); border: 3px solid var(--ink); border-radius: 3px; cursor: pointer; box-shadow: 0 3px 0 var(--ink); }
+.cm-chip.on { background: #fff0c0; box-shadow: inset 0 0 0 3px var(--gold), 0 3px 0 var(--ink); }
+.cm-chip .cm-name { grid-column: 1 / -1; font-size: 15px; }
+.cm-chip .cm-style { grid-column: 1 / -1; font-size: 12px; color: #7a5a42; }
+.cm-chip .gauge-bar { width: 100%; }
+.cm-chip .cm-num { font-size: 12px; }
+.hotspot.person { border-style: dotted; background: transparent; animation: none; }
+.hotspot.person.done { border-color: rgba(240,185,74,0.9); }
+.plan-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; padding: 6px 10px; background: rgba(255,255,255,0.5); border: 2px solid #c8a878; font-size: 14px; }
+.plan-title { color: var(--wood-dark); }
+.plan-title::before { content: '◆ '; color: var(--wood); }
+.plan-list { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; counter-reset: plan; }
+.plan-list li { counter-increment: plan; padding: 2px 8px; background: var(--cream); border: 2px solid var(--ink-soft); font-size: 13px; }
+.plan-list li::before { content: counter(plan) '. '; color: #8a6a52; }
+.plan-list li.ok { background: #e4f2e8; color: #5a8a70; text-decoration: line-through; }
+.plan-list li.next { background: #fff0c0; border-color: var(--gold); }
+.plan-list li.empty { counter-increment: none; border-style: dashed; color: #8a6a52; }
+.plan-list li.empty::before { content: ''; }
+.plan-list.big li { font-size: 15px; padding: 4px 10px; }
+.planner { display: grid; gap: 8px; }
+.planner > .btn.small { justify-self: start; }
+.placement-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.placement-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; background: rgba(255,255,255,0.55); border: 2px solid #c8a878; font-size: 14px; }
+.choice-box.round { border-radius: 50%; }
+.shop-item.on { opacity: 0.7; cursor: default; }
+.fit-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.fit-list li { line-height: 1.5; }
+.fit-reason { display: block; font-size: 12px; color: #6a5040; }
+.fit-good b { color: var(--green-dark); }
+.fit-partial b { color: #b07a20; }
+.fit-poor b, .fit-major b { color: var(--red); }
+@media (max-width: 600px) {
+  .hud-money { padding: 3px 5px; font-size: 11px; }
+  .cm-chips { grid-template-columns: 1fr; }
 }
