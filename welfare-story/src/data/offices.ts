@@ -75,14 +75,14 @@ export function repeatFactor(sameDayCount: number, totalCount: number): number {
 }
 
 export const GREET_LINES: Record<OfficeId, Line[]> = {
-  sakura: [{ who: 'takahashi', text: 'はい、さくら居宅です。……あら、ひだまりさんの新人さん？' }],
+  sakura: [{ who: 'takahashi', text: 'はい、さくら居宅です。……あら、パナ・ビー・エムさんの新人さん？' }],
   aozora: [{ who: 'yamamoto', text: 'いらっしゃい。青空居宅です。今日はどなたにご用かしら？' }],
 };
 
 export const SALES_LINES: Record<CmId, Partial<Record<SalesActionId, Line[]>>> = {
   takahashi: {
     greet: [
-      { who: 'player', text: 'ひだまり福祉用具の新人です。よろしくお願いします！' },
+      { who: 'player', text: 'パナ・ビー・エムの新人です。よろしくお願いします！' },
       { who: 'takahashi', text: '元気でいいわね。うちは急ぎの依頼が多いから、すぐ動いてくれると助かるの。', face: 'smile' },
     ],
     product: [
@@ -92,7 +92,7 @@ export const SALES_LINES: Record<CmId, Partial<Record<SalesActionId, Line[]>>> =
   },
   sasaki: {
     greet: [
-      { who: 'player', text: 'ひだまり福祉用具の新人です。よろしくお願いします。' },
+      { who: 'player', text: 'パナ・ビー・エムの新人です。よろしくお願いします。' },
       { who: 'sasaki', text: '佐々木です。ご家族にも丁寧に説明してくれる業者さんだと、うれしいわ。', face: 'smile' },
     ],
     product: [
@@ -102,7 +102,7 @@ export const SALES_LINES: Record<CmId, Partial<Record<SalesActionId, Line[]>>> =
   },
   ito: {
     greet: [
-      { who: 'player', text: 'ひだまり福祉用具の新人です。よろしくお願いします。' },
+      { who: 'player', text: 'パナ・ビー・エムの新人です。よろしくお願いします。' },
       { who: 'ito', text: 'よろしくお願いします。挨拶も大切ですが、私は「何をしてくれたか」を見ています。' },
     ],
     product: [
@@ -112,7 +112,7 @@ export const SALES_LINES: Record<CmId, Partial<Record<SalesActionId, Line[]>>> =
   },
   yamamoto: {
     greet: [
-      { who: 'player', text: 'はじめまして。ひだまり福祉用具の新人です。' },
+      { who: 'player', text: 'はじめまして。パナ・ビー・エムの新人です。' },
       { who: 'yamamoto', text: 'きちんと挨拶に来てくれる人は信用できるわ。続けて顔を出してちょうだいね。', face: 'smile' },
     ],
     product: [
@@ -122,7 +122,7 @@ export const SALES_LINES: Record<CmId, Partial<Record<SalesActionId, Line[]>>> =
   },
   kobayashi: {
     greet: [
-      { who: 'player', text: 'ひだまり福祉用具の新人です！' },
+      { who: 'player', text: 'パナ・ビー・エムの新人です！' },
       { who: 'kobayashi', text: 'わあ、私も新人なんです。一緒に頑張りましょうね！', face: 'smile' },
     ],
     product: [

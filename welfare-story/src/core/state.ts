@@ -9,6 +9,7 @@ import type { ProductId } from '../data/products';
 import type { PositionId, AdjustId } from '../data/floorplan';
 import type { ShopItemId } from '../data/shop';
 import { START_MONEY } from '../data/shop';
+import { STAFF, type StaffId } from '../data/staff';
 
 export type ScreenId = 'title' | 'store' | 'office' | 'home' | 'placement' | 'result';
 
@@ -68,8 +69,26 @@ export interface SuzukiState {
   options: SuzukiOptionId[];
 }
 
+export interface DaySnapshot {
+  cmTrust: number;
+  staffTrust: number;
+  money: number;
+  dandori: number;
+}
+
+export interface DailyReport {
+  day: number;
+  visits: string[];
+  cmDelta: number;
+  staffDelta: number;
+  overtime: number;
+  income: number;
+  dandoriDelta: number;
+  notes: string[];
+}
+
 export interface GameState {
-  version: 2;
+  version: 3;
   day: number;
   time: number;
   location: LocationId;
@@ -98,19 +117,38 @@ export interface GameState {
   visits: Record<string, number>;
   /** 段取り評価（0〜100） */
   dandori: number;
+  /** 店舗スタッフとの信頼度（社内） */
+  staffTrust: Record<StaffId, number>;
+  /** `${day}:${staff}:${action}` → 回数 */
+  staffLog: Record<string, number>;
+  /** 社内に報告済みの話題（`${staff}:${topic}`） */
+  staffReported: string[];
+  /** 事務処理を手伝ってもらった日 */
+  helpedDays: number[];
+  /** 利用者対応を優先して残業を選んだ日 */
+  rushDays: number[];
+  /** 日ごとの残業（分） */
+  overtimeLog: { day: number; minutes: number }[];
+  /** 急ぎの電話イベント */
+  urgent: { fired: boolean; choice: 'now' | 'later' | null };
+  /** その日の開始時点の数値（日報用） */
+  dayStart: DaySnapshot;
+  reports: DailyReport[];
   /** 業務日誌（表示用） */
   journal: { day: number; time: number; text: string }[];
   seenIntro: number[];
   finished: boolean;
 }
 
-export const SAVE_KEY = 'fukushi-yougu-monogatari.v02';
+export const SAVE_KEY = 'fukushi-yougu-monogatari.v03';
 
 export function newGame(): GameState {
   const trust = {} as Record<CmId, number>;
   for (const cm of Object.values(CMS)) trust[cm.id] = cm.initialTrust;
-  return {
-    version: 2,
+  const staffTrust = {} as Record<StaffId, number>;
+  for (const st of Object.values(STAFF)) staffTrust[st.id] = st.initialTrust;
+  const s: GameState = {
+    version: 3,
     day: 1,
     time: DAY_START,
     location: 'store',
@@ -145,10 +183,34 @@ export function newGame(): GameState {
     planStep: {},
     visits: {},
     dandori: 60,
+    staffTrust,
+    staffLog: {},
+    staffReported: [],
+    helpedDays: [],
+    rushDays: [],
+    overtimeLog: [],
+    urgent: { fired: false, choice: null },
+    dayStart: { cmTrust: 0, staffTrust: 0, money: 0, dandori: 0 },
+    reports: [],
     journal: [],
     seenIntro: [],
     finished: false,
   };
+  s.dayStart = snapshot(s);
+  return s;
+}
+
+const avg = (o: Record<string, number>) => {
+  const v = Object.values(o);
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+};
+
+export function snapshot(s: GameState): DaySnapshot {
+  return { cmTrust: avg(s.trust), staffTrust: avg(s.staffTrust), money: s.money, dandori: s.dandori };
+}
+
+export function avgTrust(o: Record<string, number>): number {
+  return avg(o);
 }
 
 export function saveGame(s: GameState): void {
@@ -164,13 +226,14 @@ export function loadGame(): GameState | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    if (s.version !== 2 || typeof s.day !== 'number') return null;
+    if (s.version !== 3 || typeof s.day !== 'number') return null;
     // 将来の項目追加に備えて、新規データで欠けている項目を補う
     const base = newGame();
     return {
       ...base,
       ...s,
       trust: { ...base.trust, ...s.trust },
+      staffTrust: { ...base.staffTrust, ...s.staffTrust },
       sato: { ...base.sato, ...s.sato },
       tanaka: { ...base.tanaka, ...s.tanaka },
       suzuki: { ...base.suzuki, ...s.suzuki },

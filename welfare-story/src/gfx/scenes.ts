@@ -8,6 +8,7 @@ import type { ProductId } from '../data/products';
 import type { PositionId } from '../data/floorplan';
 import type { Placement } from '../core/state';
 import { CMS, OFFICES, type CmId } from '../data/offices';
+import { STAFF, STAFF_ORDER, type StaffId } from '../data/staff';
 import { PLAN, POSITIONS } from '../data/floorplan';
 
 export const SW = 320;
@@ -99,40 +100,78 @@ export function paintTitle(p: Pix, variant: 'dusk' | 'day' = 'dusk'): void {
   // 左右の家
   house(p, 8, 84, 70, 44, '#e9c79a', '#b0503f', variant);
   house(p, 236, 90, 78, 38, '#f0dcb8', '#4f7aa8', variant);
-  // 店舗
-  const sx = 98, sy = 64, sw = 124, sh = 70;
-  p.rect(sx - 2, sy - 2, sw + 4, sh + 4, C.ink);
-  p.vgrad(sx, sy, sw, sh, ['#fbf0d8', '#ecd6ae']);
-  p.rect(sx - 6, sy - 10, sw + 12, 10, C.ink);
-  p.rect(sx - 5, sy - 9, sw + 10, 8, C.wood2);
-  p.hline(sx - 5, sy - 9, sw + 10, C.wood1);
-  // 看板
-  p.box(sx + 22, sy + 4, sw - 44, 14, '#fff8e8', C.wood4);
-  p.ellipse(sx + 32, sy + 11, 4, 4, '#4f9e86');
-  p.ellipse(sx + 32, sy + 11, 2, 2, '#fff8e8');
-  for (let i = 0; i < 9; i++) p.rect(sx + 42 + i * 7, sy + 9, 5, 5, i % 3 === 1 ? '#4f9e86' : '#6a4a32');
-  // ひさし（ストライプ）
-  for (let i = 0; i < sw + 8; i += 8) {
-    p.rect(sx - 4 + i, sy + 22, 4, 9, '#4f9e86');
-    p.rect(sx + i, sy + 22, 4, 9, '#f8f0dc');
+  // 店舗（パナ・ビー・エム）— 写真を参考にした独自デザイン
+  const sx = 96, sw = 136;
+  // 2階：ピンクのサイディング
+  p.rect(sx - 2, 18, sw + 4, 134, C.ink);
+  p.rect(sx, 20, sw, 40, '#e8b8c4');
+  for (let y = 24; y < 60; y += 4) p.hline(sx, y, sw, '#d49aa8');
+  p.box(sx + 30, 26, 76, 18, variant === 'dusk' ? '#ffe2a2' : '#cfe9f2', C.white);
+  p.vline(sx + 68, 27, 16, C.white);
+  // 看板（緑地＋右端にピンクの曲線）
+  p.rect(sx - 2, 58, sw + 4, 20, C.ink);
+  p.rect(sx, 60, sw, 16, '#4caf5a');
+  // 右端のピンクの曲線（看板の中だけに描く）
+  p.rect(sx + sw - 24, 60, 24, 16, '#f2a6bc');
+  p.rect(sx + sw - 16, 60, 16, 16, '#e87fa0');
+  p.ellipse(sx + sw - 26, 68, 6, 9, '#4caf5a');
+  p.ellipse(sx + sw - 17, 68, 4, 9, '#f2a6bc');
+  p.rect(sx + sw - 24, 60, 1, 16, '#4caf5a');
+  p.hline(sx, 60, sw, '#6cc87a');
+  // ロゴの代わりのシンプルな円マーク（独自）
+  p.ellipse(sx + 12, 68, 6, 6, C.white);
+  p.ellipse(sx + 12, 68, 4, 4, '#4caf5a');
+  p.rect(sx + 11, 64, 2, 8, C.white);
+  p.rect(sx + 8, 67, 8, 2, C.white);
+  // ルーバー（白い横格子）
+  p.rect(sx, 78, sw, 14, '#f2f2ee');
+  for (let y = 80; y < 92; y += 2) p.hline(sx, y, sw, '#cfd2d4');
+  for (let x = sx; x < sx + sw; x += 34) p.vline(x, 78, 14, '#a8acb0');
+  // 1階：ガラス張り
+  const glass = variant === 'dusk' ? ['#5a5a6a', '#3e3e4c'] : ['#5e6e7e', '#45525e'];
+  p.rect(sx, 92, sw, 58, '#f4f4f0');
+  p.vgrad(sx + 3, 94, 40, 52, glass);
+  p.vgrad(sx + sw - 43, 94, 40, 52, glass);
+  p.box(sx + 50, 92, 36, 58, glass[1], '#c8ccd0');
+  p.vgrad(sx + 52, 96, 15, 52, glass);
+  p.vgrad(sx + 69, 96, 15, 52, glass);
+  p.vline(sx + 59, 118, 10, C.metal2);
+  p.vline(sx + 76, 118, 10, C.metal2);
+  // ひさし
+  p.rect(sx + 44, 90, 48, 4, '#d8dcdf');
+  p.hline(sx + 44, 93, 48, '#9aa0a6');
+  // 窓の緑の帯
+  for (const x of [sx + 3, sx + sw - 43]) {
+    p.rect(x, 122, 40, 5, '#4caf5a');
+    p.rect(x + 34, 122, 6, 5, '#f2a6bc');
+    for (let i = 0; i < 3; i++) p.ellipse(x + 6 + i * 11, 124, 2, 2, C.white);
   }
-  for (let i = 0; i < sw + 8; i += 4) p.rect(sx - 4 + i, sy + 31, 3, 2, i % 8 === 0 ? '#4f9e86' : '#f8f0dc');
-  // ショーウィンドウ
-  const glass = variant === 'dusk' ? ['#ffe2a2', '#f5c27a'] : ['#cfe9f2', '#a8d3e4'];
-  p.box(sx + 8, sy + 38, 40, 28, glass[0], C.wood4);
-  p.vgrad(sx + 9, sy + 39, 38, 26, glass);
-  p.box(sx + sw - 48, sy + 38, 40, 28, glass[0], C.wood4);
-  p.vgrad(sx + sw - 47, sy + 39, 38, 26, glass);
-  drawWalker(p, sx + 28, sy + 64, 0.6);
-  drawTachi(p, sx + sw - 28, sy + 64, 0.6);
-  // ドア
-  p.box(sx + 52, sy + 36, 20, 34, '#a86b3c', C.ink);
-  p.rect(sx + 55, sy + 39, 14, 14, glass[0]);
-  p.px(sx + 68, sy + 56, C.yellow);
+  // 展示：車いす・ポータブルトイレ風の椅子
+  wheelchair(p, sx + 14, 146, '#c84a5a');
+  wheelchair(p, sx + 32, 146, '#3e5a9a');
+  p.box(sx + sw - 38, 132, 12, 12, '#e8e8ec', C.ink);
+  p.rect(sx + sw - 37, 130, 10, 3, '#b89ac8');
+  p.box(sx + sw - 22, 132, 12, 12, '#d8c8a0', C.ink);
+  // 観葉植物
+  p.ellipse(sx + 4, 138, 5, 7, C.green2);
+  p.rect(sx + 2, 144, 5, 5, '#e87fa0');
+  // 歩道（タイル）
+  p.rect(0, 152, SW, 28, variant === 'dusk' ? '#b8a89a' : '#e4e0d8');
+  for (let x = 0; x < SW; x += 10) p.vline(x, 152, 28, variant === 'dusk' ? '#a8988a' : '#cfcac2');
+  for (let y = 158; y < 180; y += 7) p.hline(0, y, SW, variant === 'dusk' ? '#a8988a' : '#cfcac2');
   // 桜の木
   sakuraTree(p, 70, 150, variant);
   // 主人公
-  drawFigureScaled(p, 'player', 160, 166, 1, 'stand', true);
+  drawFigureScaled(p, 'player', 164, 170, 1, 'stand', true);
+}
+
+function wheelchair(p: Pix, x: number, floor: number, color: string): void {
+  p.ellipse(x, floor - 6, 6, 6, C.ink);
+  p.ellipse(x, floor - 6, 4, 4, '#5a5a62');
+  p.rect(x - 2, floor - 18, 8, 3, color);
+  p.rect(x - 3, floor - 26, 3, 10, color);
+  p.rect(x + 4, floor - 12, 4, 2, C.metal3);
+  p.ellipse(x + 8, floor - 2, 2, 2, C.ink);
 }
 
 function house(p: Pix, x: number, y: number, w: number, h: number, wall: string, roof: string, variant: 'dusk' | 'day'): void {
@@ -172,7 +211,7 @@ export function paintPetals(p: Pix, t: number): void {
 
 // ---------------------------------------------------------------- 店舗
 
-export function paintStore(p: Pix, hour: number): void {
+export function paintStore(p: Pix, hour: number, selected?: StaffId): void {
   p.vgrad(0, 0, SW, 110, [C.wallA, C.wallB]);
   for (let x = 0; x < SW; x += 16) p.dither(x, 0, 1, 110, C.wallA, C.wallC, 0.5);
   // 腰板
@@ -211,8 +250,21 @@ export function paintStore(p: Pix, hour: number): void {
   for (let i = 0; i < 6; i++) p.box(242 + i * 12, 88, 10, 14, ['#fff', '#f0e0c0'][i % 2], C.inkSoft);
   // 床
   planks(p, 120, 60, C.floorA, C.floorB, C.floorC);
-  // 先輩（カウンター奥）
-  drawFigureScaled(p, 'senior', 160, 136, 2, 'stand', true);
+  // 店のスタッフ（部長・店長・先輩・西野さん）
+  for (const id of STAFF_ORDER) {
+    const st = STAFF[id];
+    drawFigureScaled(p, st.speaker as Person, st.x, id === 'kikuchi' || id === 'nishino' ? 150 : 136, 2, 'stand', id !== 'kikuchi');
+    if (id === selected) {
+      const x = st.x;
+      p.rect(x - 4, 4, 9, 3, C.ink);
+      p.rect(x - 3, 7, 7, 2, C.ink);
+      p.rect(x - 2, 9, 5, 2, C.ink);
+      p.rect(x - 1, 11, 3, 2, C.ink);
+      p.rect(x - 3, 5, 7, 1, C.yellow);
+      p.rect(x - 2, 7, 5, 2, C.yellow);
+      p.rect(x - 1, 9, 3, 2, C.yellow);
+    }
+  }
   // カウンター
   p.rect(84, 120, 152, 34, C.ink);
   p.rect(85, 121, 150, 32, C.wood2);

@@ -9,16 +9,26 @@ import { CMS } from '../data/offices';
 import { LOCATIONS } from '../data/locations';
 import { PRODUCTS } from '../data/products';
 import { SHOP_ITEMS, BASE_DAILY_INCOME } from '../data/shop';
+import { STAFF, STAFF_ORDER, STAFF_ACTIONS, type StaffId } from '../data/staff';
 import type { Line } from '../data/clients';
 import { audio } from '../core/audio';
 import { header, travelGroup, afterAction } from './common';
 import type { App } from './app';
 
+let selectedStaff: StaffId = 'nakamura';
+
 export function renderStore(app: App, onEndDay: () => void, onPlan: () => void): void {
   const { ui, game } = app;
   const s = game.s;
-  ui.paint((p) => paintStore(p, Math.floor(s.time / 60)));
+  ui.paint((p) => paintStore(p, Math.floor(s.time / 60), selectedStaff));
   ui.clearOverlay();
+  for (const id of STAFF_ORDER) {
+    const x = STAFF[id].x;
+    ui.hotspot({ x: x - 22, y: 40, w: 44, h: 80 }, STAFF[id].name, id === selectedStaff, () => {
+      selectedStaff = id;
+      renderStore(app, onEndDay, onPlan);
+    }, 'person');
+  }
 
   const schedule = (): Line[] => {
     const L = (text: string): Line => ({ who: 'senior', text });
@@ -82,13 +92,52 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
 
   const endLabel = s.day >= LAST_DAY ? '3日間の業務を終える' : '今日の業務を終える';
 
+  function staffSection(): HTMLElement {
+    const sel = STAFF[selectedStaff];
+    const chips = h('div', { class: 'cm-chips' }, ...STAFF_ORDER.map((id) => {
+      const st = STAFF[id];
+      const topics = game.staffTopics(id).length;
+      return h('button', {
+        class: `cm-chip ${id === selectedStaff ? 'on' : ''}`,
+        'aria-pressed': String(id === selectedStaff),
+        onclick: () => {
+          if (ui.busy) return;
+          audio.play('click');
+          selectedStaff = id;
+          renderStore(app, onEndDay, onPlan);
+        },
+      },
+        h('span', { class: 'cm-name' }, `${st.name}${topics ? '【報告あり】' : ''}`),
+        h('span', { class: 'cm-style' }, `${st.role}｜${st.style}`),
+        h('span', { class: 'gauge-bar' }, h('span', { class: 'gauge-fill staff', style: `width:${s.staffTrust[id]}%` })),
+        h('span', { class: 'cm-num' }, `信頼度 ${s.staffTrust[id]}`),
+      );
+    }));
+    const acts = STAFF_ACTIONS.filter((a) => a.id !== 'help' || sel.canHelp).map((a) => {
+      const used = (s.staffLog[`${s.day}:${selectedStaff}:${a.id}`] ?? 0) > 0;
+      const topics = a.id === 'report' ? game.staffTopics(selectedStaff).length : 0;
+      return actionBtn(ui, {
+        label: a.label + (topics ? '【報告あり】' : ''),
+        sub: `${a.minutes ? `${a.minutes}分・` : ''}${a.desc}${used && a.id !== 'report' ? '（本日済）' : ''}`,
+        done: used && a.id !== 'report',
+        disabled: a.id === 'help' ? game.canStaffHelp(selectedStaff) : null,
+        onClick: () => void afterAction(app, game.doStaff(selectedStaff, a.id)),
+      });
+    });
+    return h('div', { class: 'group' },
+      h('div', { class: 'group-title' }, '店のみんなと話す（社内コミュニケーション）'),
+      chips,
+      h('div', { class: 'group-title' }, `${sel.name}に`),
+      h('div', { class: 'btn-grid' }, ...acts),
+    );
+  }
+
   ui.setPanel(
-    header('ひだまり福祉用具 駅前店', `店舗・予定管理　｜　所持金 ${fmtYen(s.money)}`),
+    header('パナ・ビー・エム', `店舗・予定管理　｜　所持金 ${fmtYen(s.money)}`),
     planBox,
     h('div', { class: 'btn-grid' },
       actionBtn(ui, { label: '予定を立てる', sub: plan.list.length ? '立て直す（時間は進みません）' : '時間は進みません', primary: !plan.list.length, onClick: onPlan }),
       actionBtn(ui, { label: '予定を確認する', sub: '先輩と確認', onClick: () => void ui.say(schedule()) }),
-      actionBtn(ui, { label: '先輩に相談する', sub: '時間は進みません', onClick: () => void ui.say(game.seniorHint()) }),
       actionBtn(ui, { label: 'お店の状況', sub: `レンタル${s.rentals.length}点・収入`, onClick: status }),
       actionBtn(ui, { label: '備品・デモ機の購入', sub: 'レンタル収入を使う', onClick: shop }),
       actionBtn(ui, {
@@ -100,17 +149,18 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
       }),
       actionBtn(ui, {
         label: '事務処理',
-        sub: s.adminDone ? '本日済' : '60分',
+        sub: s.adminDone ? '本日済' : `${game.adminMinutes()}分${s.helpedDays.includes(s.day) ? '（手伝いあり）' : ''}`,
         done: s.adminDone,
         disabled: s.adminDone ? '今日の事務処理は済んでいます。' : null,
         onClick: () => void afterAction(app, game.doAdmin()),
       }),
     ),
+    staffSection(),
     travelGroup(app, '出かける'),
     h('div', { class: 'group' },
       actionBtn(ui, {
         label: endLabel,
-        sub: s.adminDone ? '退勤' : '事務処理（60分）をしてから退勤',
+        sub: s.adminDone ? '退勤' : `事務処理（${game.adminMinutes()}分）をしてから退勤`,
         primary: s.day >= LAST_DAY && s.sato.monitored,
         onClick: () => {
           const warn: string[] = [];

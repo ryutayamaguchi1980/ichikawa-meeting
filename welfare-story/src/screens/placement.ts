@@ -11,7 +11,7 @@ import { SATO_CHECKS, type Line, type SatoCheckId } from '../data/clients';
 import type { Placement } from '../core/state';
 import { judgeFit, missingSafetyChecks } from '../systems/evaluation';
 import { audio } from '../core/audio';
-import { header, afterAction } from './common';
+import { header, afterAction, clientGuard } from './common';
 import type { App } from './app';
 
 interface Draft {
@@ -208,8 +208,9 @@ export function renderPlacement(app: App): void {
       ]);
       return;
     }
-    const why = game.canSpend(minutes);
-    if (why) return void ui.say([{ who: 'narration', text: why }]);
+    clientGuard(app, minutes, 'sato', () => confirmInstall(pr));
+  };
+  const confirmInstall = (pr: ReturnType<typeof proposal>) => {
     void ui.modal(isRe ? 'この内容で再提案しますか？' : 'この内容で設置しますか？', h('div', {},
       pr.placements.length
         ? h('ul', {}, ...pr.placements.map((pl) => h('li', {}, `${POSITIONS[pl.position].label}：${PRODUCTS[pl.product].name}（${PRODUCTS[pl.product].kind}）`)))

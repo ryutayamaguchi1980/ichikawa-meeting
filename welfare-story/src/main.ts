@@ -6,8 +6,10 @@ import { Game } from './systems/game';
 import { UI } from './ui/ui';
 import { loadGame, clearSave } from './core/state';
 import { audio } from './core/audio';
-import { DAY_INTRO } from './data/story';
-import { renderHud } from './screens/common';
+import { MORNING } from './data/story';
+import { h } from './ui/dom';
+import { fmtYen, type DailyReport } from './core/state';
+import { renderHud, handleUrgent } from './screens/common';
 import { renderTitle } from './screens/title';
 import { renderStore, openPlanner } from './screens/store';
 import { renderOffice } from './screens/office';
@@ -67,7 +69,7 @@ async function playDayIntro(): Promise<void> {
   if (s.seenIntro.includes(s.day)) return;
   s.seenIntro.push(s.day);
   app.game.commit();
-  const lines: Line[] = [{ who: 'narration', text: `── ${s.day}日目 ──` }, ...(DAY_INTRO[s.day] ?? [])];
+  const lines: Line[] = [{ who: 'narration', text: `── ${s.day}日目 ──` }, ...(MORNING[s.day] ?? [])];
   if (s.day === 3 && !s.sato.proposal) {
     lines.push({ who: 'senior', text: '佐藤様の提案がまだね……。今日中に設置して、その場で様子を確かめましょう。' });
   }
@@ -105,11 +107,17 @@ function restart(): void {
 }
 
 async function endDay(): Promise<void> {
+  // 2日目の急ぎの電話は、退勤前にかかってくることもある
+  if (app.game.s.day === 2 && !app.game.s.urgent.fired) {
+    await handleUrgent(app);
+    if (app.game.s.location !== 'store' || app.game.s.screen !== 'store') return;
+  }
   const before = app.game.s.day;
   const r = app.game.endDay();
   const summary: Line[] = [{ who: 'narration', text: `${before}日目の業務が終わった。` }, ...r.lines];
   await ui.say(summary);
   ui.toast(r.toasts);
+  if (r.report) await showReport(r.report);
   render();
   if (!app.game.s.finished) await playDayIntro();
 }
@@ -120,3 +128,20 @@ window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 const saved = loadGame();
 if (saved) app.game.s = saved;
 render();
+
+/** 1日の終わりの日報 */
+function showReport(r: DailyReport): Promise<void> {
+  const sign = (n: number) => (n > 0 ? `+${n}` : String(n));
+  const row = (label: string, value: string, tone = '') => h('div', { class: 'report-row' }, h('span', {}, label), h('span', { class: `v ${tone}` }, value));
+  const tone = (n: number) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+  return ui.modal(`${r.day}日目の日報`, h('div', { class: 'report' },
+    row('訪問先', r.visits.length ? r.visits.join('・') : 'なし'),
+    row('ケアマネの信頼度（平均）', sign(r.cmDelta), tone(r.cmDelta)),
+    row('社内の信頼度（平均）', sign(r.staffDelta), tone(r.staffDelta)),
+    row('段取り評価', sign(r.dandoriDelta), tone(r.dandoriDelta)),
+    row('残業', r.overtime ? `${r.overtime}分` : 'なし', r.overtime ? 'down' : 'up'),
+    row('レンタル収入', fmtYen(r.income), 'up'),
+    r.notes.length ? h('div', {}, h('h3', {}, '今日のできごと'), h('ul', {}, ...r.notes.map((n) => h('li', {}, n)))) : null,
+    h('p', { class: 'note' }, '日報で一日を振り返り、明日の予定に生かしましょう。'),
+  ), [{ label: '次へ', primary: true }]);
+}

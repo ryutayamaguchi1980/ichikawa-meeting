@@ -20,16 +20,21 @@ export interface Look {
   elder?: boolean;
   uniform?: boolean;
   mustache?: boolean;
-  /** 襟付きシャツ＋緑のネックストラップ（主人公） */
+  /** 襟付きシャツ＋緑のネックストラップ（店舗スタッフ共通） */
   lanyard?: boolean;
+  /** 黒のスーツ（部長） */
+  suit?: boolean;
 }
 
 const SKIN = { skin: '#f6cfae', skinShade: '#e0a985' };
-const UNIFORM = { cloth: '#4f9e86', clothShade: '#377a66', uniform: true };
+const PINK = { cloth: '#f4bcc8', clothShade: '#dc9cab', pants: '#26242a', lanyard: true };
 
 export const LOOKS: Record<Exclude<Speaker, 'narration'>, Look> = {
-  player: { ...SKIN, hair: '#2e2420', hairShade: '#1c1512', style: 'short', cloth: '#f4bcc8', clothShade: '#dc9cab', pants: '#26242a', bg: '#cfe8dc', lanyard: true },
-  senior: { ...SKIN, ...UNIFORM, hair: '#3a2a22', hairShade: '#241913', style: 'pony', pants: '#3b4660', bg: '#f3dcc0', glasses: true },
+  player: { ...SKIN, ...PINK, hair: '#2e2420', hairShade: '#1c1512', style: 'short', bg: '#cfe8dc' },
+  senior: { ...SKIN, ...PINK, hair: '#4a2c20', hairShade: '#2e1a12', style: 'bob', bg: '#f3dcc0' },
+  kikuchi: { ...SKIN, hair: '#3a3a3a', hairShade: '#222', style: 'side', cloth: '#26262c', clothShade: '#16161a', pants: '#1e1e24', bg: '#e2e2e6', suit: true, glasses: true },
+  yamaguchi: { ...SKIN, ...PINK, hair: '#241a16', hairShade: '#140e0b', style: 'short', bg: '#e6f0d8' },
+  nishino: { ...SKIN, ...PINK, hair: '#5a3a26', hairShade: '#3d261a', style: 'short', bg: '#dceaf4', glasses: true },
   takahashi: { ...SKIN, hair: '#6b3f2a', hairShade: '#4a2a1b', style: 'bob', cloth: '#e98fa6', clothShade: '#c96e86', pants: '#5c4a60', bg: '#fbe0e6', glasses: true },
   sasaki: { ...SKIN, hair: '#8a5a3a', hairShade: '#6a4028', style: 'shoulder', cloth: '#f2c48a', clothShade: '#d8a468', pants: '#6a5a4a', bg: '#fdeedd' },
   yamamoto: { ...SKIN, hair: '#c9c3bd', hairShade: '#9e9790', style: 'bob', cloth: '#7a9a6a', clothShade: '#5e7c50', pants: '#4a4a4a', bg: '#e4eed8', glasses: true },
@@ -43,7 +48,10 @@ export const LOOKS: Record<Exclude<Speaker, 'narration'>, Look> = {
 
 export const SPEAKER_NAMES: Record<Speaker, string> = {
   player: 'あなた',
-  senior: '森川先輩',
+  senior: '中村先輩',
+  kikuchi: '菊池部長',
+  yamaguchi: '山口店長',
+  nishino: '西野さん',
   takahashi: '高橋ケアマネ',
   sasaki: '佐々木ケアマネ',
   yamamoto: '山本ケアマネ',
@@ -73,6 +81,15 @@ export function drawPortrait(p: Pix, who: Exclude<Speaker, 'narration'>, face: F
     p.rect(19, 41, 10, 1, C.white);
     p.box(30, 42, 7, 4, C.white, C.inkSoft);
     p.hline(31, 43, 4, L.clothShade);
+  } else if (L.suit) {
+    // 白シャツとネクタイ
+    p.line(18, 37, 24, 47, C.white);
+    p.line(30, 37, 24, 47, C.white);
+    p.rect(21, 38, 7, 8, C.white);
+    p.rect(23, 39, 3, 2, '#8a2a3a');
+    p.rect(23, 41, 3, 7, '#a8344a');
+    p.line(18, 38, 22, 47, L.clothShade);
+    p.line(30, 38, 26, 47, L.clothShade);
   } else if (L.lanyard) {
     // 襟付きシャツ、ボタン、緑のネックストラップと名札
     p.line(18, 37, 23, 42, L.clothShade);
@@ -280,6 +297,10 @@ export function drawFigure(p: Pix, who: Exclude<Speaker, 'narration'>, cx: numbe
     p.rect(cx + 1, bodyTop + 4, 3, 2, C.white);
   }
   if (L.elder) p.vline(cx, bodyTop + 2, bodyH - 2, L.clothShade);
+  if (L.suit) {
+    p.rect(cx - 2, bodyTop + 1, 5, 6, C.white);
+    p.rect(cx, bodyTop + 2, 1, 6, '#a8344a');
+  }
   if (L.lanyard) {
     p.line(cx - 3, bodyTop + 1, cx - 1, bodyTop + 6, '#3f9a5a');
     p.line(cx + 3, bodyTop + 1, cx + 1, bodyTop + 6, '#3f9a5a');

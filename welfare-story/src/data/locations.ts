@@ -31,7 +31,7 @@ export const TRAVEL_MIN = {
 };
 
 export const LOCATIONS: Record<LocationId, LocationDef> = {
-  store: { id: 'store', name: 'ひだまり福祉用具 駅前店', short: '店舗', area: 'ekimae', kind: 'store' },
+  store: { id: 'store', name: 'パナ・ビー・エム', short: '店舗', area: 'ekimae', kind: 'store' },
   sakura: { id: 'sakura', name: 'さくら居宅介護支援事業所', short: 'さくら居宅', area: 'ekimae', kind: 'office' },
   tanakaHome: { id: 'tanakaHome', name: '田中正雄様のお宅', short: '田中様宅', area: 'ekimae', kind: 'home' },
   aozora: { id: 'aozora', name: '青空居宅介護支援事業所', short: '青空居宅', area: 'kawazoi', kind: 'office' },

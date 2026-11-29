@@ -9,7 +9,7 @@ import { OFFICES, GREET_LINES, type OfficeId } from '../data/offices';
 import { fmtYen } from '../core/state';
 import type { App } from './app';
 import type { Line } from '../data/clients';
-import type { Game, Toast } from '../systems/game';
+import type { Game, Toast, ClientKind } from '../systems/game';
 
 export function renderHud(app: App): void {
   const s = app.game.s;
@@ -29,7 +29,7 @@ export function renderHud(app: App): void {
     h('div', { class: 'hud-time window small' },
       h('span', { class: 'hud-day' }, `${s.day}日目`),
       h('span', { class: 'hud-clock' }, fmtTime(s.time)),
-      h('span', { class: 'hud-left' }, s.finished ? '' : `残り${fmtDuration(left)}`),
+      h('span', { class: `hud-left ${s.time > DAY_END ? 'ot' : ''}` }, s.finished ? '' : s.time > DAY_END ? `残業中 ${fmtDuration(s.time - DAY_END)}` : `残り${fmtDuration(left)}`),
     ),
     h('div', { class: 'hud-loc window small' }, LOCATIONS[s.location].short),
     h('div', { class: 'hud-money window small', title: '所持金' }, fmtYen(s.money)),
@@ -92,10 +92,15 @@ export function travelGroup(app: App, title = '移動する'): HTMLElement {
         sub: `${AREAS[L.area]}・移動${d.minutes}分`,
         primary: next,
         disabled: d.blocked,
-        onClick: async () => {
-          audio.play('move');
-          const r = g.moveTo(d.id);
-          await afterAction(app, { lines: [...r.lines, ...arrivalLines(g)], toasts: r.toasts });
+        onClick: () => {
+          const go = async () => {
+            audio.play('move');
+            const r = g.moveTo(d.id);
+            await afterAction(app, { lines: [...r.lines, ...arrivalLines(g)], toasts: r.toasts });
+          };
+          const kind = clientKindOf(d.id);
+          if (kind) clientGuard(app, d.minutes, kind, go, d.id);
+          else void go();
         },
       });
     })),
@@ -112,6 +117,62 @@ export async function afterAction(app: App, r: { lines: Line[]; toasts: Toast[] 
   await app.ui.say(r.lines);
   app.ui.toast(r.toasts);
   app.render();
+  if (app.game.urgentPending()) await handleUrgent(app);
+}
+
+function clientKindOf(id: string): ClientKind | null {
+  return id === 'satoHome' ? 'sato' : id === 'tanakaHome' ? 'tanaka' : id === 'suzukiHome' ? 'suzuki' : null;
+}
+
+/**
+ * 利用者対応の前の確認。事務処理・休憩の時間が足りない場合は「残業になります」と確認し、
+ * 利用者対応を優先できる（20時を過ぎる場合のみ不可）。
+ */
+export function clientGuard(app: App, minutes: number, kind: ClientKind, run: () => void | Promise<void>, dest?: Parameters<Game['clientCheck']>[1]): void {
+  const g = app.game;
+  const c = g.clientCheck(minutes, dest);
+  if (c.blocked) {
+    void app.ui.say([{ who: 'narration', text: c.blocked }]);
+    return;
+  }
+  if (c.overtime <= 0 || g.s.rushDays.includes(g.s.day)) {
+    void run();
+    return;
+  }
+  audio.play('warn');
+  void app.ui.modal('残業になりますが、対応しますか？', h('div', {},
+    h('p', {}, `この対応をすると、事務処理${g.s.lunchTaken ? '' : '・休憩'}を含めて約${fmtDuration(c.overtime)}の残業になる見込みです。`),
+    h('p', {}, '利用者対応を優先すると、担当ケアマネからの信頼は上がります。一方で、残業すると店長・部長からの評価は下がります。'),
+  ), [
+    { label: 'やめておく' },
+    {
+      label: '利用者対応を優先する',
+      primary: true,
+      onClick: () => {
+        app.ui.toast(g.acceptRush(kind));
+        void run();
+      },
+    },
+  ]);
+}
+
+/** 2日目午後の急ぎの電話 */
+export async function handleUrgent(app: App): Promise<void> {
+  const g = app.game;
+  await app.ui.say(g.urgentLines());
+  const can = g.clientCheck(60);
+  await new Promise<void>((resolve) => {
+    void app.ui.modal('急ぎの電話：どうする？', h('div', {},
+      h('p', {}, '小川様（お店でレンタル中の方）の車いすのブレーキが効かないそうです。'),
+      h('p', {}, can.blocked ? 'もう20時に近いため、今日は伺えません。' : `すぐ向かうと60分かかります${can.overtime > 0 ? `（約${fmtDuration(can.overtime)}の残業見込み）` : ''}。`),
+    ), [
+      { label: '明日の朝いちばんに伺う', onClick: () => void afterAction(app, g.respondUrgent('later')).then(resolve) },
+      ...(can.blocked ? [] : [{ label: 'すぐに向かう（60分）', primary: true, onClick: () => {
+        if (can.overtime > 0) app.ui.toast(g.acceptRush('urgent'));
+        void afterAction(app, g.respondUrgent('now')).then(resolve);
+      } }]),
+    ]);
+  });
 }
 
 /** 到着時の会話 */
@@ -132,14 +193,14 @@ export function arrivalLines(g: Game): Line[] {
       return s.tanaka.done
         ? [{ who: 'tanaka', text: 'おう、また来てくれたのか。調子はいいよ。', face: 'smile' }]
         : [
-            { who: 'tanaka', text: 'おお、ひだまりさんか。待ってたよ。', face: 'smile' },
+            { who: 'tanaka', text: 'おお、パナ・ビー・エムさんか。待ってたよ。', face: 'smile' },
             { who: 'player', text: '（歩行車の使い方に不安があるとのこと。まずは様子を確認しよう）' },
           ];
     case 'satoHome': {
       const mode = g.satoMode();
       if (mode === 'assess' && !s.sato.checks.length) {
         return [
-          { who: 'daughter', text: 'ひだまり福祉用具さんですね。お待ちしていました。どうぞ、母の部屋へ。' },
+          { who: 'daughter', text: 'パナ・ビー・エムさんですね。お待ちしていました。どうぞ、母の部屋へ。' },
           { who: 'sato', text: 'わざわざすみませんねえ。佐藤花子です。', face: 'smile' },
           { who: 'player', text: '（部屋の中の気になるところをタップして確認しよう。確認には時間がかかる）' },
         ];

@@ -6,7 +6,7 @@ import { paintSatoRoom, paintLivingRoom } from '../gfx/scenes';
 import { SATO_CHECKS, SATO_PROFILE, TANAKA_CHECKS, TANAKA_PROFILE, TANAKA_ACTIONS, SUZUKI_CHECKS, SUZUKI_PROFILE, SUZUKI_OPTIONS, type TanakaActionId, type SuzukiOptionId } from '../data/clients';
 import { PRODUCTS, type ProductId } from '../data/products';
 import { judgeFit } from '../systems/evaluation';
-import { header, travelGroup, afterAction } from './common';
+import { header, travelGroup, afterAction, clientGuard } from './common';
 import type { App } from './app';
 
 export function renderHome(app: App): void {
@@ -46,12 +46,7 @@ function renderSato(app: App): void {
           void ui.say([{ who: 'narration', text: `【確認済み】${c.memo}` }]);
           return;
         }
-        const why = game.canSpend(game.checkMinutes(c.minutes));
-        if (why) {
-          void ui.say([{ who: 'narration', text: why }]);
-          return;
-        }
-        void afterAction(app, game.checkSato(c.id));
+        clientGuard(app, game.checkMinutes(c.minutes), 'sato', () => afterAction(app, game.checkSato(c.id)));
       });
     }
   }
@@ -114,13 +109,13 @@ function renderSato(app: App): void {
           label: '生活の様子を確認する',
           sub: '30分・モニタリング',
           primary: true,
-          disabled: game.canSpend(30),
-          onClick: async () => {
+          onClick: () => clientGuard(app, 30, 'sato', async () => {
             const r = game.monitorSato();
             await ui.say(r.lines);
+            ui.toast(r.toasts);
             game.goto('result');
             app.render();
-          },
+          }),
         }),
       ),
     );
@@ -154,12 +149,7 @@ function renderTanaka(app: App): void {
           void ui.say([{ who: 'narration', text: `【確認済み】${c.memo}` }]);
           return;
         }
-        const why = game.canSpend(game.checkMinutes(c.minutes));
-        if (why) {
-          void ui.say([{ who: 'narration', text: why }]);
-          return;
-        }
-        void afterAction(app, game.checkTanaka(c.id));
+        clientGuard(app, game.checkMinutes(c.minutes), 'tanaka', () => afterAction(app, game.checkTanaka(c.id)));
       });
     }
   }
@@ -198,14 +188,7 @@ function renderTanaka(app: App): void {
       {
         label: '決定する',
         primary: true,
-        onClick: () => {
-          const why = game.canSpend(20);
-          if (why) {
-            void ui.say([{ who: 'narration', text: why }]);
-            return;
-          }
-          void afterAction(app, game.respondTanaka([...chosen]));
-        },
+        onClick: () => clientGuard(app, 20, 'tanaka', () => afterAction(app, game.respondTanaka([...chosen]))),
       },
     ]);
   };
@@ -255,12 +238,7 @@ function renderSuzuki(app: App): void {
           void ui.say([{ who: 'narration', text: `【確認済み】${c.memo}` }]);
           return;
         }
-        const why = game.canSpend(game.checkMinutes(c.minutes));
-        if (why) {
-          void ui.say([{ who: 'narration', text: why }]);
-          return;
-        }
-        void afterAction(app, game.checkSuzuki(c.id));
+        clientGuard(app, game.checkMinutes(c.minutes), 'suzuki', () => afterAction(app, game.checkSuzuki(c.id)));
       });
     }
   }
@@ -297,12 +275,8 @@ function renderSuzuki(app: App): void {
             void ui.say([{ who: 'narration', text: '福祉用具を選んでください。' }]);
             return;
           }
-          const why = game.canSpend(30);
-          if (why) {
-            void ui.say([{ who: 'narration', text: why }]);
-            return;
-          }
-          void afterAction(app, game.deliverSuzuki(product, [...opts]));
+          const pr = product;
+          clientGuard(app, 30, 'suzuki', () => afterAction(app, game.deliverSuzuki(pr, [...opts])));
         },
       },
     ]);

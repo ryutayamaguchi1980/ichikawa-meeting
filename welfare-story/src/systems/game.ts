@@ -1,7 +1,8 @@
 // ゲーム進行のルール（時間・営業・訪問・店舗・日の終了）
 // UI からはこのクラスのメソッドだけを呼び、戻り値の会話（Line[]）を表示する。
 
-import { type GameState, type ScreenId, type Proposal, type Placement, newGame, saveGame, clamp, salesKey, fmtYen } from '../core/state';
+import { type GameState, type ScreenId, type Proposal, type Placement, type DailyReport, newGame, saveGame, clamp, salesKey, fmtYen, snapshot } from '../core/state';
+import { STAFF, STAFF_ACTIONS, STAFF_GREET, STAFF_REPORT_NONE, STAFF_HELP_LINES, HELP_TRUST, OVERTIME_PENALTY, RUSH_BONUS, HARD_END, type StaffId, type StaffActionId } from '../data/staff';
 import { DAY_END, DAY_START, LUNCH_LEN, LUNCH_FROM, LUNCH_DEADLINE, ADMIN_LEN, LAST_DAY, fmtTime } from '../core/time';
 import { LOCATIONS, travelTime, type LocationId } from '../data/locations';
 import { CMS, OFFICES, SALES_ACTIONS, SALES_LINES, CONSULT_LINES, REPEAT_LINE, REFERRAL_TRUST, NEIGHBOR_TRUST, repeatFactor, type CmId, type OfficeId, type SalesActionId } from '../data/offices';
@@ -22,7 +23,10 @@ export interface Toast {
 export interface ActionResult {
   lines: Line[];
   toasts: Toast[];
+  report?: DailyReport;
 }
+
+export type ClientKind = 'sato' | 'tanaka' | 'suzuki' | 'urgent';
 
 const ok = (lines: Line[] = [], toasts: Toast[] = []): ActionResult => ({ lines, toasts });
 
@@ -82,6 +86,29 @@ export class Game {
         : '今日はもう時間がありません。店舗に戻って業務を終えましょう。';
     }
     return null;
+  }
+
+  /**
+   * 利用者対応の可否。事務処理・休憩の時間が足りなくても、利用者対応は優先できる（残業になる）。
+   * blocked: 20時を過ぎるため不可 / overtime: 見込みの残業時間（分）
+   */
+  clientCheck(minutes: number, dest: LocationId = this.s.location): { blocked: string | null; overtime: number } {
+    if (this.s.time + minutes > HARD_END) return { blocked: '20時を過ぎてしまうため、今日はもう訪問できません。明日にしましょう。', overtime: 0 };
+    const end = this.s.time + minutes + this.reserveAfter(dest);
+    return { blocked: null, overtime: Math.max(0, end - DAY_END) };
+  }
+
+  /** 残業してでも利用者対応を優先した（担当ケアマネの信頼度が上がる。1日1回） */
+  acceptRush(kind: ClientKind): Toast[] {
+    const s = this.s;
+    const toasts: Toast[] = [];
+    if (s.rushDays.includes(s.day)) return toasts;
+    s.rushDays.push(s.day);
+    const cm: CmId | null = kind === 'sato' ? s.sato.referredBy : kind === 'tanaka' ? 'ito' : kind === 'suzuki' ? s.suzuki.referredBy : 'takahashi';
+    if (cm) this.trustChange(cm, RUSH_BONUS, toasts, '（即日対応）');
+    this.log('利用者対応を優先（残業覚悟）');
+    this.commit();
+    return toasts;
   }
 
   private spend(minutes: number): Line[] {
@@ -144,8 +171,8 @@ export class Game {
       .filter((id) => id !== this.s.location)
       .map((id) => {
         const m = travelTime(this.s.location, id);
-        // 店舗へ戻るのは常に可能
-        const blocked = id === 'store' ? null : this.canSpend(m, id);
+        // 店舗へ戻るのは常に可能。利用者宅は残業になっても向かえる（20時まで）
+        const blocked = id === 'store' ? null : LOCATIONS[id].kind === 'home' ? this.clientCheck(m, id).blocked : this.canSpend(m, id);
         return { id, minutes: m, blocked };
       });
   }
@@ -552,9 +579,13 @@ export class Game {
     return ok([{ who: 'senior', text: `${item.name}ね。いい買い物だと思うわ。上手に使ってね。`, face: 'smile' }], [{ text: `購入：${item.name}`, tone: 'info' }]);
   }
 
+  adminMinutes(): number {
+    return this.s.helpedDays.includes(this.s.day) ? 30 : ADMIN_LEN;
+  }
+
   doAdmin(): ActionResult {
     this.s.adminDone = true;
-    const lines = this.spend(ADMIN_LEN);
+    const lines = this.spend(this.adminMinutes());
     this.log('事務処理（記録・計画書作成）');
     this.commit();
     return ok([{ who: 'narration', text: `訪問記録と計画書をまとめた。（〜${fmtTime(this.s.time)}）` }, ...lines]);
@@ -593,13 +624,27 @@ export class Game {
     const toasts: Toast[] = [];
     if (!s.adminDone) {
       s.adminDone = true;
-      s.time += ADMIN_LEN;
+      s.time += this.adminMinutes();
       lines.push({ who: 'narration', text: '退勤前に、事務処理を済ませた。' });
     }
     if (!s.lunchTaken) lines.push({ who: 'senior', text: '今日はお昼休憩を取りそびれたでしょう？ 休むのも仕事のうちよ。' });
-    if (s.time > DAY_END) {
-      s.overtime += s.time - DAY_END;
-      lines.push({ who: 'senior', text: '少し残業になったわね。明日は時間配分も意識してみて。' });
+    const ot = Math.max(0, s.time - DAY_END);
+    if (ot > 0) {
+      s.overtime += ot;
+      s.overtimeLog.push({ day: s.day, minutes: ot });
+      this.staffChange('yamaguchi', -OVERTIME_PENALTY, toasts);
+      this.staffChange('kikuchi', -OVERTIME_PENALTY, toasts);
+      this.log(`残業 ${ot}分`);
+      toasts.push({ text: `本日の残業 ${ot}分`, tone: 'down' });
+      if (s.rushDays.includes(s.day)) {
+        lines.push(
+          { who: 'kikuchi', text: `今日は${ot}分の残業だな。利用者対応を優先したのはわかる。ケアマネさんも喜んでいるだろう。` },
+          { who: 'kikuchi', text: 'だが、残業が続けば体を壊す。朝の段取りで減らせないか、考えてみろ。' },
+        );
+      } else {
+        lines.push({ who: 'kikuchi', text: `今日は${ot}分の残業か。段取りで防げた残業じゃないのか？`, face: 'worry' });
+      }
+      lines.push({ who: 'yamaguchi', text: '遅くまでおつかれさま。明日は早めに上がれるように、一緒に予定を考えよう。' });
     }
     // 予定の達成度
     const plan = this.todayPlan();
@@ -648,12 +693,14 @@ export class Game {
     lines.push({ who: 'narration', text: `本日のレンタル収入：${fmtYen(income)}（担当分${own}点＋お店のほかの利用者さん分）。所持金 ${fmtYen(s.money)}` });
     toasts.push({ text: `レンタル収入 +${fmtYen(income)}`, tone: 'up' });
 
+    const report = this.makeReport(income, ot);
+    s.reports.push(report);
     if (s.day >= LAST_DAY) {
       s.finished = true;
       s.screen = 'result';
       this.log('3日間の業務を終えた');
       this.commit();
-      return ok(lines, toasts);
+      return { lines, toasts, report };
     }
     s.day += 1;
     s.time = DAY_START;
@@ -661,6 +708,171 @@ export class Game {
     s.adminDone = false;
     s.location = 'store';
     s.screen = 'store';
+    s.dayStart = snapshot(s);
+    this.commit();
+    return { lines, toasts, report };
+  }
+
+  private makeReport(income: number, overtime: number): DailyReport {
+    const s = this.s;
+    const now = snapshot(s);
+    const visits = s.journal.filter((j) => j.day === s.day && j.text.endsWith('分）') && j.text.includes('へ移動')).map((j) => j.text.replace(/へ移動.*/, ''));
+    const notes = s.journal.filter((j) => j.day === s.day && /新規依頼|紹介|設置|モニタリング|納品|購入|急ぎ/.test(j.text)).map((j) => j.text);
+    return {
+      day: s.day,
+      visits,
+      cmDelta: now.cmTrust - s.dayStart.cmTrust,
+      staffDelta: now.staffTrust - s.dayStart.staffTrust,
+      overtime,
+      income,
+      dandoriDelta: now.dandori - s.dayStart.dandori,
+      notes,
+    };
+  }
+
+  // ------------------------------------------------------------ 社内コミュニケーション
+
+  private staffChange(id: StaffId, delta: number, toasts: Toast[]): void {
+    if (!delta) return;
+    this.s.staffTrust[id] = clamp(this.s.staffTrust[id] + delta, 0, 100);
+    toasts.push({ text: `${STAFF[id].name}の信頼度 ${delta > 0 ? '+' : ''}${delta}`, tone: delta > 0 ? 'up' : 'down' });
+  }
+
+  /** 社内で報告できる話題 */
+  staffTopics(id: StaffId): string[] {
+    const s = this.s;
+    const t: string[] = [];
+    if (s.sato.referred && !s.sato.viaSenior) t.push('sato-referral');
+    if (s.tanaka.done) t.push('tanaka-done');
+    if (s.sato.proposal) t.push('sato-install');
+    if (s.suzuki.referred) t.push('suzuki-referral');
+    if (s.suzuki.done) t.push('suzuki-done');
+    if (s.sato.monitored) t.push('sato-monitor');
+    if (s.urgent.choice === 'now') t.push('urgent');
+    return t.filter((x) => !s.staffReported.includes(`${id}:${x}`));
+  }
+
+  private topicText(t: string): string {
+    const s = this.s;
+    switch (t) {
+      case 'sato-referral': return `${CMS[s.sato.referredBy!].name}から、佐藤花子様の新規依頼をいただきました。`;
+      case 'tanaka-done': return '田中様のモニタリングに行ってきました。歩行車のハンドルの高さを調整しました。';
+      case 'sato-install': return `佐藤様のお宅に、手すりを${s.sato.proposal!.placements.length}か所、試用設置しました。`;
+      case 'suzuki-referral': return '隣の席のケアマネさんから、鈴木和子様をご紹介いただきました。';
+      case 'suzuki-done': return '鈴木様に歩行車を納品しました。';
+      case 'sato-monitor': return `佐藤様のモニタリング結果は「${judgeFit(s.sato.proposal!).outcome}」でした。`;
+      case 'urgent': return '小川様の車いすのブレーキ、その日のうちに直してきました。';
+      default: return '';
+    }
+  }
+
+  canStaffHelp(id: StaffId): string | null {
+    const s = this.s;
+    if (!STAFF[id].canHelp) return `${STAFF[id].name}には頼めない仕事です。`;
+    if (s.adminDone) return '今日の事務処理はもう済んでいます。';
+    if (s.helpedDays.includes(s.day)) return '今日はもう手伝ってもらいました。';
+    if (s.staffTrust[id] < HELP_TRUST) return `まだ頼めるほどの関係ではありません（${STAFF[id].name}との信頼度${HELP_TRUST}以上で頼めます）。ふだんから声をかけたり、報告したりしましょう。`;
+    return null;
+  }
+
+  doStaff(id: StaffId, action: StaffActionId): ActionResult {
+    const s = this.s;
+    const def = STAFF[id];
+    const act = STAFF_ACTIONS.find((a) => a.id === action)!;
+    const key = `${s.day}:${id}:${action}`;
+    const count = s.staffLog[key] ?? 0;
+    s.staffLog[key] = count + 1;
+    const lines: Line[] = [];
+    const toasts: Toast[] = [];
+    const who = def.speaker;
+    let gain = 0;
+    if (action === 'greet') {
+      if (count) lines.push({ who, text: 'さっきも話したよな。今は仕事に集中しようか。' });
+      else {
+        lines.push(...STAFF_GREET[id]);
+        gain = 3;
+      }
+    } else if (action === 'report') {
+      const topics = this.staffTopics(id);
+      if (!topics.length) lines.push(STAFF_REPORT_NONE[id]);
+      for (const t of topics) {
+        s.staffReported.push(`${id}:${t}`);
+        lines.push({ who: 'player', text: this.topicText(t) });
+        gain += 5;
+      }
+      if (topics.length) {
+        lines.push(
+          id === 'kikuchi'
+            ? { who, text: 'わかった。結果をこまめに上げてくれるのは助かる。', face: 'smile' }
+            : id === 'yamaguchi'
+              ? { who, text: '報告ありがとう！ 状況がわかると、こっちもフォローしやすいよ。', face: 'smile' }
+              : { who, text: '教えてくれてありがとう。何かあったら手伝うからね。', face: 'smile' },
+        );
+      }
+    } else if (action === 'consult') {
+      if (count) lines.push({ who, text: 'さっきの話のとおりでいいと思うよ。自信を持って。' });
+      else {
+        gain = 4;
+        if (id === 'nakamura') lines.push(...this.seniorHint());
+        else if (id === 'yamaguchi') lines.push({ who, text: '迷ったら、まず利用者さんの「やりたいこと」に立ち返ること。それと、動いたらすぐ報告。ケアマネさんにも、社内にもね。' });
+        else if (id === 'kikuchi') lines.push({ who, text: '利用者対応で遅くなるのは構わん。だが営業で残業はするな。午前に営業、午後に訪問、と決めておくと段取りがいい。' });
+        else lines.push({ who, text: `事務処理は1日${ADMIN_LEN}分かかるだろ？ 仲良くなったら手伝うよ。俺か中村さんに頼めば半分で済むぜ。`, face: 'smile' });
+      }
+    } else {
+      const why = this.canStaffHelp(id);
+      if (why) {
+        lines.push({ who: 'narration', text: why });
+        this.commit();
+        return ok(lines);
+      }
+      s.helpedDays.push(s.day);
+      lines.push(...STAFF_HELP_LINES[id], { who: 'narration', text: '今日の事務処理は30分で済むようになった。' });
+      this.log(`${def.name}に事務処理を手伝ってもらう約束をした`);
+    }
+    this.staffChange(id, gain, toasts);
+    if (action !== 'help') this.log(`${def.name}：${act.label}`);
+    lines.push(...this.spend(act.minutes));
+    this.commit();
+    return ok(lines, toasts);
+  }
+
+  // ------------------------------------------------------------ 急ぎの電話（2日目の午後）
+
+  urgentPending(): boolean {
+    const s = this.s;
+    return s.day === 2 && s.time >= 13 * 60 && !s.urgent.fired && !s.finished;
+  }
+
+  urgentLines(): Line[] {
+    return [
+      { who: 'narration', text: '……プルルル。携帯電話が鳴った。さくら居宅の高橋ケアマネからだ。' },
+      { who: 'takahashi', text: 'もしもし、急ぎでごめんなさい！ お店でレンタルしている小川さんの車いす、ブレーキが効かなくなったって連絡があったの。' },
+      { who: 'takahashi', text: 'ご家族が不安がっていて……今日中に見てもらえないかしら？', face: 'worry' },
+    ];
+  }
+
+  respondUrgent(choice: 'now' | 'later'): ActionResult {
+    const s = this.s;
+    s.urgent = { fired: true, choice };
+    const lines: Line[] = [];
+    const toasts: Toast[] = [];
+    if (choice === 'now') {
+      lines.push(
+        { who: 'player', text: 'わかりました。すぐに伺います！' },
+        { who: 'narration', text: '小川様のお宅へ急行し、ブレーキを調整した。車いすの点検も済ませた。（移動・作業 60分）' },
+        { who: 'takahashi', text: 'もう直してくれたの？ 本当に助かったわ。あなたに頼んでよかった！', face: 'smile' },
+      );
+      this.trustChange('takahashi', 8, toasts, '（急ぎの対応）');
+      lines.push(...this.spend(60));
+      this.log('急ぎの電話：小川様の車いすをその日のうちに修理');
+    } else {
+      lines.push(
+        { who: 'player', text: '申し訳ありません、今日は予定が詰まっていて……明日の朝いちばんに伺います。' },
+        { who: 'takahashi', text: 'そう……。ブレーキが効かないのは危ないから、ご家族には車いすを使わないよう伝えておくわ。', face: 'worry' },
+      );
+      this.trustChange('takahashi', -4, toasts);
+      this.log('急ぎの電話：小川様は翌朝の対応に');
+    }
     this.commit();
     return ok(lines, toasts);
   }

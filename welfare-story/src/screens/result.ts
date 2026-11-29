@@ -6,7 +6,7 @@ import { paintSatoRoom, paintTitle, drawFigureScaled } from '../gfx/scenes';
 import { judgeFit, evaluate, rankOf, satisfaction, placementLabel, suzukiGood, type Evaluation, type FitResult } from '../systems/evaluation';
 import { ADJUSTMENTS } from '../data/floorplan';
 import { CMS } from '../data/offices';
-import { fmtYen } from '../core/state';
+import { fmtYen, avgTrust } from '../core/state';
 import type { Line } from '../data/clients';
 import { audio } from '../core/audio';
 import { header, afterAction } from './common';
@@ -160,6 +160,7 @@ function renderEnding(app: App, onRestart: () => void): void {
     drawFigureScaled(p, 'senior', 140, 168, 1, 'stand', true);
   });
   ui.clearOverlay();
+  ui.overlay.append(h('div', { class: 'sign-text', style: 'left:36%;top:34.5%' }, 'パナ・ビー・エム'));
   ui.overlay.append(h('div', { class: 'ending-title' }, h('div', { class: 'title-sub' }, '3日間の業務、おつかれさまでした'), h('div', { class: 'title-main small' }, 'はじめての「ありがとう」')));
 
   const meter = (label: string, v: number, cls: string) =>
@@ -172,11 +173,13 @@ function renderEnding(app: App, onRestart: () => void): void {
       meter('ケアマネジャー信頼度', trust, 'm-trust'),
       meter('提案評価', total, 'm-prop'),
       meter('段取り', s.dandori, 'm-dan'),
+      meter('社内の信頼', avgTrust(s.staffTrust), 'm-staff'),
     ),
     h('div', { class: 'trust-detail note' }, Object.values(CMS).map((c) => `${c.name.replace('ケアマネ', '')} ${s.trust[c.id]}`).join('　／　')),
     h('div', { class: 'window inset' },
       h('div', {}, `3日間のレンタル収入：${fmtYen(totalIncome)}（所持金 ${fmtYen(s.money)}）`),
       h('div', {}, `あなたの担当でレンタル中：${s.rentals.length}点`),
+      h('div', {}, `残業：合計${s.overtime}分${s.overtimeLog.length ? `（${s.overtimeLog.map((o) => `${o.day}日目 ${o.minutes}分`).join('、')}）` : ''}`),
       h('div', { class: 'note' }, '収入は、生活に合った道具が使い続けられた結果です。評価の中心は生活改善です。'),
     ),
     h('div', { class: 'group-title' }, `提案評価の内訳（${total}/100点）`),
@@ -230,6 +233,12 @@ function endingLines(app: App, outcome: 'A' | 'B' | 'C', rank: string, total: nu
   if (s.sato.reproposed) lines.push(S('モニタリングで課題を見つけて、すぐ再提案できたのは立派だったわ。'));
   if (s.dandori >= 75) lines.push(S('毎日の予定の立て方も上手だったわ。段取りは信頼につながるのよ。', 'smile'));
   else if (s.dandori < 50) lines.push(S('一日の段取りはまだまだね。朝のうちに、どこを回るか決めておくといいわ。'));
+  const K = (text: string, face: 'smile' | 'normal' | 'worry' = 'normal'): Line => ({ who: 'kikuchi', text, face });
+  if (s.overtime === 0) lines.push(K('3日間、残業なしか。段取りがいい証拠だ。', 'smile'));
+  else if (s.rushDays.length) lines.push(K(`残業は合計${s.overtime}分。利用者さんを優先した結果なら、それも大事な判断だ。次は段取りで減らしていけ。`));
+  else lines.push(K(`残業が合計${s.overtime}分あったな。時間の使い方は、明日からの課題だ。`, 'worry'));
+  if (avgTrust(s.staffTrust) >= 45) lines.push({ who: 'yamaguchi', text: 'こまめに報告してくれたから、店のみんなも安心してフォローできたよ。社内の連携も立派な仕事だね。', face: 'smile' });
+  else lines.push({ who: 'yamaguchi', text: '外での仕事も大事だけど、店のみんなにもどんどん報告・相談してね。チームで動くと、もっと楽になるよ。' });
   lines.push(S('福祉用具は、置いて終わりじゃない。その人の「できる」を増やす道具よ。これからもよろしくね。', 'smile'));
   return lines;
 }

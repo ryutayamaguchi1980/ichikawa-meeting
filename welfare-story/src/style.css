@@ -378,6 +378,7 @@ button { font-family: inherit; color: inherit; }
 /* ---------------- Ver.0.2 追加 ---------------- */
 .hud-money { padding: 4px 8px; font-size: 13px; }
 .m-dan { background: var(--gold); }
+.m-staff { background: #e98fa6; }
 .cm-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .cm-chip { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; text-align: left; padding: 8px 10px; background: var(--cream); border: 3px solid var(--ink); border-radius: 3px; cursor: pointer; box-shadow: 0 3px 0 var(--ink); }
 .cm-chip.on { background: #fff0c0; box-shadow: inset 0 0 0 3px var(--gold), 0 3px 0 var(--ink); }
@@ -414,3 +415,18 @@ button { font-family: inherit; color: inherit; }
   .hud-money { padding: 3px 5px; font-size: 11px; }
   .cm-chips { grid-template-columns: 1fr; }
 }
+
+/* ---------------- Ver.0.3 追加 ---------------- */
+html, body, #app { height: 100%; }
+#app { min-height: 0; }
+.game { height: 100%; overflow: hidden; }
+.hud, .scene { flex-shrink: 0; }
+.panel { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; min-height: 0; }
+.gauge-fill.staff { background: #e98fa6; }
+.hud-left.ot { color: #c9493f; font-weight: bold; }
+.sign-text { position: absolute; color: #fff; font-size: clamp(11px, 2.6vw, 24px); letter-spacing: 0.1em; text-shadow: 1px 1px 0 #2e6e3a; pointer-events: none; white-space: nowrap; }
+.report { display: grid; gap: 6px; font-size: 14px; }
+.report-row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed #c8a878; padding: 2px 0; }
+.report-row .v { font-variant-numeric: tabular-nums; }
+.report-row .v.up { color: var(--green-dark); }
+.report-row .v.down { color: var(--red); }
