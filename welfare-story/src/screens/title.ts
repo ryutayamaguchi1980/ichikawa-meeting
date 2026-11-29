@@ -16,7 +16,7 @@ export function renderTitle(app: App, onNew: () => void, onContinue: () => void)
     h('div', { class: 'title-logo' },
       h('div', { class: 'title-main' }, '福祉用具物語'),
       h('div', { class: 'title-sub' }, 'はじめての「ありがとう」'),
-      h('div', { class: 'title-ver' }, 'Ver.0.3'),
+      h('div', { class: 'title-ver' }, 'Ver.0.4'),
     ),
     h('div', { class: 'sign-text', style: 'left:36%;top:34.5%' }, 'パナ・ビー・エム'),
   );
@@ -29,6 +29,7 @@ export function renderTitle(app: App, onNew: () => void, onContinue: () => void)
       sound.textContent = `音：${audio.enabled ? 'ON' : 'OFF'}`;
     },
   }, `音：${audio.enabled ? 'ON' : 'OFF'}`);
+  ui.setBar();
   ui.setPanel(
     h('div', { class: 'title-menu' },
       actionBtn(ui, {
@@ -52,14 +53,14 @@ export function renderTitle(app: App, onNew: () => void, onContinue: () => void)
 
 export function showHowTo(app: App): void {
   void app.ui.modal('あそびかた', h('div', { class: 'howto' },
-    h('p', {}, 'あなたは福祉用具専門相談員の新人。3日間で、ケアマネジャーへの営業と、利用者さんの生活を良くする提案に挑戦します。'),
+    h('p', {}, 'あなたは福祉用具専門相談員の新人。4日間で、ケアマネジャーへの営業と、利用者さんの生活を良くする提案に挑戦します。'),
     h('ul', {},
       h('li', {}, '行動を決めた時だけ時間が進みます。考えている間は止まっています。'),
       h('li', {}, '営業時間は9:00〜18:00。昼休憩（60分）と事務処理（60分）の時間を確保しましょう。'),
       h('li', {}, '移動：同じエリア内5分、隣のエリア20分（仮設定）。'),
       h('li', {}, '利用者さんのお宅では、気になるところをタップして確認します。'),
       h('li', {}, '安全に関わる確認が足りないと、商品は設置できません。'),
-      h('li', {}, '3日目にモニタリングを行い、生活がどう変わったかを確かめます。'),
+      h('li', {}, '設置の2日後にモニタリングを行い、生活がどう変わったかを確かめます。'),
     ),
     h('p', { class: 'note' }, '画面下の文章ウィンドウはタップ（またはEnter）で読み進めます。'),
   ));

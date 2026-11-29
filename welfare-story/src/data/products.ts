@@ -64,16 +64,37 @@ export const PRODUCTS: Record<ProductId, ProductDef> = {
   frame: {
     id: 'frame',
     name: 'すわっとフレーム',
-    kind: 'トイレ用据置手すり',
-    tagline: '便器をまたいで置く、トイレ専用の手すり',
-    features: ['工事不要で便器の両側に手すりができる', '天井の状態に左右されない'],
+    kind: '置き型トイレ手すり（便器を挟み込む）',
+    tagline: '便器を両側から挟み込んで置く、トイレ専用の手すり',
+    features: ['工事不要で便器の両側に手すりができる', '天井の状態に左右されない', '両手で体を支えて立ち座りできる'],
     uses: ['トイレでの立ち座り'],
     conditions: ['洋式便器であること', '便器まわりの床が平ら'],
     cautions: ['トイレ以外の場所では使えない', '掃除のときにずらしたら、元の位置に戻す'],
     requiredChecks: ['route'],
     rentPerDay: 250,
-    needsPurchase: true,
   },
 };
 
-export const PRODUCT_ORDER: ProductId[] = ['bar', 'tachi', 'walker', 'frame'];
+export const PRODUCT_ORDER: ProductId[] = ['bar', 'tachi', 'frame', 'walker'];
+
+// ---------------- ナイスポジションバーのオプション（別売りの付属手すり） ----------------
+// ※ 名称・価格・適合はゲーム用の仮設定です。専門監修のうえ差し替えてください。
+
+export type OptionId = 'wave' | 'd';
+
+export interface OptionDef {
+  id: OptionId;
+  name: string;
+  desc: string;
+  /** 取り付け時に店が負担する部品代（仮） */
+  price: number;
+  /** 1日あたりのレンタル収入の上乗せ（仮） */
+  rentPerDay: number;
+}
+
+export const OPTIONS: Record<OptionId, OptionDef> = {
+  wave: { id: 'wave', name: 'ウェーブ型手すり', desc: '波形の握り。握る高さを変えながら、段階的に立ち上がれる', price: 800, rentPerDay: 120 },
+  d: { id: 'd', name: 'D型手すり', desc: 'D字形の横向きの握り。体を横から支えたり、向きを変えたりしやすい', price: 600, rentPerDay: 100 },
+};
+
+export const OPTION_ORDER: OptionId[] = ['wave', 'd'];

@@ -32,8 +32,8 @@ const PINK = { cloth: '#f4bcc8', clothShade: '#dc9cab', pants: '#26242a', lanyar
 export const LOOKS: Record<Exclude<Speaker, 'narration'>, Look> = {
   player: { ...SKIN, ...PINK, hair: '#2e2420', hairShade: '#1c1512', style: 'short', bg: '#cfe8dc' },
   senior: { ...SKIN, ...PINK, hair: '#4a2c20', hairShade: '#2e1a12', style: 'bob', bg: '#f3dcc0' },
-  kikuchi: { ...SKIN, hair: '#3a3a3a', hairShade: '#222', style: 'side', cloth: '#26262c', clothShade: '#16161a', pants: '#1e1e24', bg: '#e2e2e6', suit: true, glasses: true },
-  yamaguchi: { ...SKIN, ...PINK, hair: '#241a16', hairShade: '#140e0b', style: 'short', bg: '#e6f0d8' },
+  kikuchi: { ...SKIN, hair: '#3a3a3a', hairShade: '#222', style: 'side', cloth: '#26262c', clothShade: '#16161a', pants: '#1e1e24', bg: '#e2e2e6', suit: true },
+  yamaguchi: { ...SKIN, ...PINK, hair: '#241a16', hairShade: '#140e0b', style: 'short', bg: '#e6f0d8', glasses: true },
   nishino: { ...SKIN, ...PINK, hair: '#5a3a26', hairShade: '#3d261a', style: 'short', bg: '#dceaf4', glasses: true },
   takahashi: { ...SKIN, hair: '#6b3f2a', hairShade: '#4a2a1b', style: 'bob', cloth: '#e98fa6', clothShade: '#c96e86', pants: '#5c4a60', bg: '#fbe0e6', glasses: true },
   sasaki: { ...SKIN, hair: '#8a5a3a', hairShade: '#6a4028', style: 'shoulder', cloth: '#f2c48a', clothShade: '#d8a468', pants: '#6a5a4a', bg: '#fdeedd' },

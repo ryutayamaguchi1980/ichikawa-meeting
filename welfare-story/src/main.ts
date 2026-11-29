@@ -85,10 +85,20 @@ async function plan(): Promise<void> {
 function startNew(): void {
   audio.unlock();
   audio.startBgm();
-  app.game.reset();
-  onTitle = false;
-  render();
-  void playDayIntro();
+  const input = h('input', { id: 'player-name', class: 'name-input', type: 'text', maxlength: '8', placeholder: '例：山田', autocomplete: 'off' }) as HTMLInputElement;
+  const begin = () => {
+    app.game.reset();
+    app.game.s.playerName = input.value.trim().slice(0, 8) || '新人';
+    app.game.commit();
+    onTitle = false;
+    render();
+    void playDayIntro();
+  };
+  void ui.modal('あなたの名前（名字）を教えてください', h('div', {},
+    input,
+    h('p', { class: 'note' }, '利用者さんは、3回目の訪問から名前で呼んでくれるようになります。空欄のときは「新人」になります。'),
+  ), [{ label: 'はじめる', primary: true, onClick: begin }]);
+  window.setTimeout(() => input.focus(), 50);
 }
 
 function continueGame(): void {
@@ -107,9 +117,9 @@ function restart(): void {
 }
 
 async function endDay(): Promise<void> {
-  // 2日目の急ぎの電話は、退勤前にかかってくることもある
-  if (app.game.s.day === 2 && !app.game.s.urgent.fired) {
-    await handleUrgent(app);
+  // 突発の依頼は、退勤前にかかってくることもある
+  if (app.game.nextUrgent(true)) {
+    await handleUrgent(app, true);
     if (app.game.s.location !== 'store' || app.game.s.screen !== 'store') return;
   }
   const before = app.game.s.day;

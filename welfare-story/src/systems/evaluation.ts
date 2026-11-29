@@ -13,9 +13,11 @@ import {
   SCORE_MAX,
   MAJOR_SAFETY_CAP,
   REPROPOSAL_RECOVERY,
+  OPTION_FIT,
   type FitLevel,
   type NeedId,
 } from '../data/rules';
+import { OPTIONS } from '../data/products';
 
 export interface Issue {
   key: keyof typeof SECONDARY_ISSUES;
@@ -124,6 +126,22 @@ function sum(items: ScoreItem[]): number {
   return items.reduce((a, b) => a + b.got, 0);
 }
 
+/** 付属手すり（ウェーブ型・D型）の判定 */
+export function optionFit(pl: Placement): { ok: boolean; reason: string } | null {
+  if (!pl.option) return null;
+  const f = OPTION_FIT[pl.position][pl.option];
+  return f ?? { ok: false, reason: `この場所では${OPTIONS[pl.option].name}は役に立たない。` };
+}
+
+function optionItem(p: Proposal): ScoreItem {
+  const fits = p.placements.map(optionFit).filter((x): x is { ok: boolean; reason: string } => !!x);
+  const max = SCORE_ITEMS.product.option;
+  if (!fits.length) return { label: '付属手すりの選択', got: 0, max, note: 'ナイスポジションバーに合った付属手すり（ウェーブ型・D型）を付けると、より使いやすくなる。' };
+  const bad = fits.filter((f) => !f.ok);
+  if (bad.length) return { label: '付属手すりの選択', got: 0, max, note: bad.map((b) => b.reason).join(' ') };
+  return { label: '付属手すりの選択', got: max, max, note: fits.map((f) => f.reason).join(' ') };
+}
+
 /** 提案そのもの（商品選定・設置）の2カテゴリを計算 */
 function proposalCategories(p: Proposal, checks: SatoCheckId[], fit: FitResult): ScoreCategory[] {
   const S = SCORE_ITEMS;
@@ -133,6 +151,7 @@ function proposalCategories(p: Proposal, checks: SatoCheckId[], fit: FitResult):
       ? { label: '立ち上がりの手すり', got: S.product.core, max: S.product.core, note: `${PRODUCTS[core.placement.product].name}：ベッドからの立ち上がりを支えられる。` }
       : { label: '立ち上がりの手すり', got: 0, max: S.product.core, note: fit.reason || '主訴（ベッドからの立ち上がり）に合う提案になっていない。' },
     item('扉の開け閉めへの対策', fit.covered.includes('door'), S.product.door, '扉の横に支えを用意した。', checks.includes('route') ? '扉を開けるときのふらつきが残っている。' : '動線を確認していないため、扉の課題に気づけなかった。'),
+    optionItem(p),
     item('トイレの立ち座りへの対策', fit.covered.includes('toilet'), S.product.toilet, 'トイレでの立ち座りにも手すりを用意した。', checks.includes('route') ? 'トイレの立ち座りの課題が残っている。' : '動線を確認していないため、トイレの課題に気づけなかった。'),
   ];
 

@@ -6,7 +6,7 @@ import { paintSatoRoom, paintLivingRoom } from '../gfx/scenes';
 import { SATO_CHECKS, SATO_PROFILE, TANAKA_CHECKS, TANAKA_PROFILE, TANAKA_ACTIONS, SUZUKI_CHECKS, SUZUKI_PROFILE, SUZUKI_OPTIONS, type TanakaActionId, type SuzukiOptionId } from '../data/clients';
 import { PRODUCTS, type ProductId } from '../data/products';
 import { judgeFit } from '../systems/evaluation';
-import { header, travelGroup, afterAction, clientGuard } from './common';
+import { header, travelGroup, afterAction, clientGuard, guide } from './common';
 import type { App } from './app';
 
 export function renderHome(app: App): void {
@@ -65,13 +65,13 @@ function renderSato(app: App): void {
         : h('p', { class: 'note' }, 'まだ何も確認していません。'),
     ));
 
-  const nodes: (Node | null)[] = [header(`${SATO_PROFILE.name}様のお宅`, `${SATO_PROFILE.age}歳・${SATO_PROFILE.care}・${SATO_PROFILE.family}`)];
+  const nodes: (Node | null)[] = [guide(app), header(`${SATO_PROFILE.name}様のお宅`, `${SATO_PROFILE.age}歳・${SATO_PROFILE.care}・${SATO_PROFILE.family}`)];
 
   if (mode === 'assess') {
     nodes.push(
       h('p', { class: 'hint' }, '部屋の中の気になるところをタップして確認しよう。'),
       checklist,
-      h('div', { class: 'btn-grid' },
+      h('div', { class: 'bar-actions' },
         actionBtn(ui, { label: '記録を見る', sub: '時間は進みません', onClick: memo }),
         actionBtn(ui, {
           label: '提案を考える',
@@ -87,15 +87,15 @@ function renderSato(app: App): void {
     );
   } else if (mode === 'waiting') {
     nodes.push(
-      h('p', { class: 'hint' }, '試用設置済み。3日目にモニタリングに伺います。'),
-      h('div', { class: 'btn-grid' },
+      h('p', { class: 'hint' }, '試用設置済み。設置の2日後（遅くとも最終日）にモニタリングに伺います。'),
+      h('div', { class: 'bar-actions' },
         actionBtn(ui, {
           label: '様子を伺う',
           sub: '時間は進みません',
           onClick: () =>
             void ui.say([
               { who: 'sato', text: 'まだ慣れないけれど、少しずつ使ってみているわ。', face: 'smile' },
-              { who: 'player', text: '3日目に、改めて使い心地を伺いに来ますね。' },
+              { who: 'player', text: '2日後に、改めて使い心地を伺いに来ますね。' },
             ]),
         }),
         actionBtn(ui, { label: '記録を見る', sub: '時間は進みません', onClick: memo }),
@@ -104,7 +104,7 @@ function renderSato(app: App): void {
   } else if (mode === 'monitor') {
     nodes.push(
       h('p', { class: 'hint' }, 'モニタリングの日。設置してからの生活の変化を確かめよう。'),
-      h('div', { class: 'btn-grid' },
+      h('div', { class: 'bar-actions' },
         actionBtn(ui, {
           label: '生活の様子を確認する',
           sub: '30分・モニタリング',
@@ -122,7 +122,7 @@ function renderSato(app: App): void {
   } else {
     nodes.push(
       h('p', { class: 'hint' }, st.reproposed ? '再提案済み。ケアマネへの報告も忘れずに。' : fit?.outcome === 'A' ? '生活が改善した！ ケアマネに報告しよう。' : '課題が残っている。再提案を検討しよう。'),
-      h('div', { class: 'btn-grid' },
+      h('div', { class: 'bar-actions' },
         actionBtn(ui, { label: 'モニタリング結果を見る', sub: '時間は進みません', onClick: () => { game.goto('result'); app.render(); } }),
         !st.reproposed && fit?.outcome !== 'A'
           ? actionBtn(ui, { label: '再提案する', sub: '商品選定・設置へ', primary: true, onClick: () => { game.goto('placement'); app.render(); } })
@@ -133,6 +133,7 @@ function renderSato(app: App): void {
   }
   nodes.push(travelGroup(app));
   ui.setPanel(...nodes);
+  ui.liftActions();
 }
 
 function renderTanaka(app: App): void {
@@ -194,10 +195,11 @@ function renderTanaka(app: App): void {
   };
 
   ui.setPanel(
+    guide(app),
     header(`${TANAKA_PROFILE.name}様のお宅`, `${TANAKA_PROFILE.age}歳・${TANAKA_PROFILE.care}・${TANAKA_PROFILE.family}`),
     h('p', { class: 'hint' }, t.done ? 'モニタリング対応済み。伊藤ケアマネに報告しよう。' : `${TANAKA_PROFILE.summary} 気になるところをタップしよう。`),
     t.done ? null : checklist,
-    h('div', { class: 'btn-grid' },
+    h('div', { class: 'bar-actions' },
       t.done
         ? actionBtn(ui, { label: '様子を伺う', sub: '時間は進みません', onClick: () => void ui.say([{ who: 'tanaka', text: good ? 'おかげで毎朝の散歩が楽しみになったよ。' : 'まあ、ぼちぼちやってるよ。', face: good ? 'smile' : 'normal' }]) })
         : actionBtn(ui, {
@@ -210,6 +212,7 @@ function renderTanaka(app: App): void {
     ),
     travelGroup(app),
   );
+  ui.liftActions();
 }
 
 /** モニタリング後は引き上げた手すりを表示しない */
@@ -283,10 +286,11 @@ function renderSuzuki(app: App): void {
   };
 
   ui.setPanel(
+    guide(app),
     header(`${SUZUKI_PROFILE.name}様のお宅`, `${SUZUKI_PROFILE.age}歳・${SUZUKI_PROFILE.care}・${SUZUKI_PROFILE.family}`),
     h('p', { class: 'hint' }, z.done ? '納品済み。紹介してくれたケアマネに報告しよう。' : `${SUZUKI_PROFILE.summary} 気になるところをタップしよう。`),
     z.done ? null : checklist,
-    h('div', { class: 'btn-grid' },
+    h('div', { class: 'bar-actions' },
       z.done
         ? actionBtn(ui, { label: '様子を伺う', sub: '時間は進みません', onClick: () => void ui.say([{ who: 'suzuki', text: good ? '昨日はスーパーまで行けたのよ。ありがとう。' : 'まだ少し不安だけど、頑張ってみるわね。', face: good ? 'smile' : 'normal' }]) })
         : actionBtn(ui, {
@@ -299,4 +303,5 @@ function renderSuzuki(app: App): void {
     ),
     travelGroup(app),
   );
+  ui.liftActions();
 }

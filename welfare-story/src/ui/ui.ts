@@ -16,6 +16,7 @@ export class UI {
   readonly pix: Pix;
   readonly overlay: HTMLElement;
   readonly panel: HTMLElement;
+  readonly bar: HTMLElement;
   readonly toasts: HTMLElement;
   private anim: number | null = null;
   private dialogActive = false;
@@ -27,8 +28,9 @@ export class UI {
     this.hud = h('div', { class: 'hud' });
     this.sceneWrap = h('div', { class: 'scene' }, this.canvas, this.overlay);
     this.panel = h('div', { class: 'panel' });
+    this.bar = h('div', { class: 'bar' });
     this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    this.root = h('div', { class: 'game' }, this.hud, this.sceneWrap, this.panel, this.toasts);
+    this.root = h('div', { class: 'game' }, this.hud, this.sceneWrap, this.bar, this.panel, this.toasts);
     mount.append(this.root);
   }
 
@@ -78,6 +80,20 @@ export class UI {
   setPanel(...nodes: (Node | null | false)[]): void {
     clear(this.panel);
     for (const n of nodes) if (n) this.panel.append(n);
+    this.panel.scrollTop = 0;
+  }
+
+  /** パネル内の最初の .bar-actions を行動バーへ移す（なければバーを隠す） */
+  liftActions(): void {
+    const el = this.panel.querySelector('.bar-actions');
+    this.setBar(el);
+  }
+
+  /** 絵のすぐ下の、スクロールしない行動バー */
+  setBar(...nodes: (Node | null | false)[]): void {
+    clear(this.bar);
+    for (const n of nodes) if (n) this.bar.append(n);
+    this.bar.hidden = !this.bar.childNodes.length;
   }
 
   get busy(): boolean {

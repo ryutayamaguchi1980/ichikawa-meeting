@@ -9,10 +9,11 @@ import { CMS } from '../data/offices';
 import { LOCATIONS } from '../data/locations';
 import { PRODUCTS } from '../data/products';
 import { SHOP_ITEMS, BASE_DAILY_INCOME } from '../data/shop';
-import { STAFF, STAFF_ORDER, STAFF_ACTIONS, type StaffId } from '../data/staff';
+import { STAFF, STAFF_ORDER, STAFF_ACTIONS, ACCOMPANY_FEE, type StaffId } from '../data/staff';
+import { SALES_TARGET } from '../data/shop';
 import type { Line } from '../data/clients';
 import { audio } from '../core/audio';
-import { header, travelGroup, afterAction } from './common';
+import { header, travelGroup, afterAction, guide } from './common';
 import type { App } from './app';
 
 let selectedStaff: StaffId = 'nakamura';
@@ -36,7 +37,7 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
     lines.push(L(s.tanaka.done ? '田中様のモニタリングは対応済みね。' : `田中様のモニタリング：期限は2日目まで。${s.day >= 2 ? '今日中に必ず！' : ''}`));
     if (!s.sato.referred) lines.push(L('新規の依頼はまだないわ。居宅のケアマネさんに営業してみましょう。'));
     else if (!s.sato.proposal) lines.push(L(`佐藤様（${s.sato.referredBy ? CMS[s.sato.referredBy].name : ''}の担当）：アセスメントと提案がまだよ。`));
-    else if (!s.sato.monitored) lines.push(L(s.day >= LAST_DAY ? '佐藤様：今日はモニタリングの日よ。' : '佐藤様：3日目にモニタリングに伺う予定よ。'));
+    else if (!s.sato.monitored) lines.push(L(s.day >= LAST_DAY ? '佐藤様：今日はモニタリングの日よ。' : '佐藤様：設置の2日後（遅くとも最終日）にモニタリングに伺う予定よ。'));
     else lines.push(L('佐藤様：モニタリング済み。結果をケアマネさんに報告できているかしら。'));
     if (s.suzuki.referred && !s.suzuki.done) lines.push(L(`鈴木様（${CMS[s.suzuki.referredBy!].name}の紹介）：訪問がまだよ。`));
     lines.push(L(`お昼休憩は${fmtTime(LUNCH_FROM)}から取れるわ。事務処理は店舗でね。営業終了は${fmtTime(DAY_END)}。`));
@@ -90,51 +91,47 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
       : h('span', { class: 'note' }, 'まだ立てていません'),
   );
 
-  const endLabel = s.day >= LAST_DAY ? '3日間の業務を終える' : '今日の業務を終える';
+  const endLabel = s.day >= LAST_DAY ? '4日間の業務を終える' : '今日の業務を終える';
 
-  function staffSection(): HTMLElement {
-    const sel = STAFF[selectedStaff];
-    const chips = h('div', { class: 'cm-chips' }, ...STAFF_ORDER.map((id) => {
-      const st = STAFF[id];
-      const topics = game.staffTopics(id).length;
-      return h('button', {
-        class: `cm-chip ${id === selectedStaff ? 'on' : ''}`,
-        'aria-pressed': String(id === selectedStaff),
-        onclick: () => {
-          if (ui.busy) return;
-          audio.play('click');
-          selectedStaff = id;
-          renderStore(app, onEndDay, onPlan);
-        },
-      },
-        h('span', { class: 'cm-name' }, `${st.name}${topics ? '【報告あり】' : ''}`),
-        h('span', { class: 'cm-style' }, `${st.role}｜${st.style}`),
-        h('span', { class: 'gauge-bar' }, h('span', { class: 'gauge-fill staff', style: `width:${s.staffTrust[id]}%` })),
-        h('span', { class: 'cm-num' }, `信頼度 ${s.staffTrust[id]}`),
-      );
-    }));
-    const acts = STAFF_ACTIONS.filter((a) => a.id !== 'help' || sel.canHelp).map((a) => {
-      const used = (s.staffLog[`${s.day}:${selectedStaff}:${a.id}`] ?? 0) > 0;
-      const topics = a.id === 'report' ? game.staffTopics(selectedStaff).length : 0;
-      return actionBtn(ui, {
-        label: a.label + (topics ? '【報告あり】' : ''),
-        sub: `${a.minutes ? `${a.minutes}分・` : ''}${a.desc}${used && a.id !== 'report' ? '（本日済）' : ''}`,
-        done: used && a.id !== 'report',
-        disabled: a.id === 'help' ? game.canStaffHelp(selectedStaff) : null,
-        onClick: () => void afterAction(app, game.doStaff(selectedStaff, a.id)),
-      });
+  // 絵の下の行動バー：選んだスタッフとだけ話す
+  const sel = STAFF[selectedStaff];
+  const tabs = h('div', { class: 'who-tabs' }, ...STAFF_ORDER.map((id) => h('button', {
+    class: `who-tab ${id === selectedStaff ? 'on' : ''}`,
+    onclick: () => {
+      if (ui.busy) return;
+      audio.play('click');
+      selectedStaff = id;
+      renderStore(app, onEndDay, onPlan);
+    },
+  }, STAFF[id].name, id === 'nakamura' && game.staffTopics('nakamura').length ? h('span', { class: 'dot' }, '●') : null)));
+  const acts = STAFF_ACTIONS.filter((a) => (a.id !== 'help' || sel.special === 'admin') && (a.id !== 'accompany' || sel.special === 'accompany')).map((a) => {
+    const used = (s.staffLog[`${s.day}:${selectedStaff}:${a.id}`] ?? 0) > 0;
+    const dot = a.id === 'report' && selectedStaff === 'nakamura' && game.staffTopics('nakamura').length ? '●' : '';
+    return actionBtn(ui, {
+      label: a.label + dot,
+      sub: a.id === 'accompany' ? `同行費${fmtYen(ACCOMPANY_FEE)}` : a.id === 'help' ? '事務処理30分に' : `${a.minutes}分${used && a.id !== 'report' ? '・済' : ''}`,
+      done: (used && a.id !== 'report') || (a.id === 'help' && s.helpedDays.includes(s.day)) || (a.id === 'accompany' && s.accompanyDays.includes(s.day)),
+      disabled: a.id === 'help' ? game.canStaffHelp(selectedStaff) : a.id === 'accompany' ? game.canAccompany() : null,
+      onClick: () => void afterAction(app, game.doStaff(selectedStaff, a.id)),
     });
-    return h('div', { class: 'group' },
-      h('div', { class: 'group-title' }, '店のみんなと話す（社内コミュニケーション）'),
-      chips,
-      h('div', { class: 'group-title' }, `${sel.name}に`),
-      h('div', { class: 'btn-grid' }, ...acts),
-    );
-  }
+  });
+  ui.setBar(
+    tabs,
+    h('div', { class: 'who-card' },
+      h('span', { class: 'who-name' }, `${sel.name}（${sel.role}）`),
+      h('span', { class: 'gauge-bar' }, h('span', { class: 'gauge-fill staff', style: `width:${s.staffTrust[selectedStaff]}%` })),
+      h('span', {}, `信頼度 ${s.staffTrust[selectedStaff]}`),
+      h('span', { class: 'who-style' }, sel.style),
+    ),
+    h('div', { class: 'bar-actions' }, ...acts),
+  );
 
+  const income = s.income.reduce((a, b) => a + b.amount, 0);
   ui.setPanel(
-    header('パナ・ビー・エム', `店舗・予定管理　｜　所持金 ${fmtYen(s.money)}`),
+    guide(app),
+    header('パナ・ビー・エム', `所持金 ${fmtYen(s.money)}　｜　売上目標 ${fmtYen(income)} / ${fmtYen(SALES_TARGET)}`),
     planBox,
+    travelGroup(app, '出かける'),
     h('div', { class: 'btn-grid' },
       actionBtn(ui, { label: '予定を立てる', sub: plan.list.length ? '立て直す（時間は進みません）' : '時間は進みません', primary: !plan.list.length, onClick: onPlan }),
       actionBtn(ui, { label: '予定を確認する', sub: '先輩と確認', onClick: () => void ui.say(schedule()) }),
@@ -155,8 +152,6 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
         onClick: () => void afterAction(app, game.doAdmin()),
       }),
     ),
-    staffSection(),
-    travelGroup(app, '出かける'),
     h('div', { class: 'group' },
       actionBtn(ui, {
         label: endLabel,

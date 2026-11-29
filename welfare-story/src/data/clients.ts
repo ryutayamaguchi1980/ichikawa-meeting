@@ -48,7 +48,7 @@ export const SATO_CHECKS: CheckDef<SatoCheckId>[] = [
   {
     id: 'standup',
     label: '立ち上がり動作',
-    minutes: 15,
+    minutes: 10,
     hotspot: { x: 84, y: 102, w: 44, h: 30 },
     lines: [
       { who: 'player', text: '立ち上がるところを、一度見せていただけますか？' },
@@ -96,7 +96,7 @@ export const SATO_CHECKS: CheckDef<SatoCheckId>[] = [
   {
     id: 'route',
     label: 'トイレまでの動線',
-    minutes: 15,
+    minutes: 10,
     hotspot: { x: 252, y: 40, w: 50, h: 100 },
     lines: [
       { who: 'player', text: '寝室からトイレまで約5m。廊下は壁伝いに歩けそうだ。' },
@@ -147,7 +147,7 @@ export const TANAKA_CHECKS: CheckDef<TanakaCheckId>[] = [
   {
     id: 'gait',
     label: '歩き方を見る',
-    minutes: 15,
+    minutes: 10,
     hotspot: { x: 200, y: 100, w: 70, h: 60 },
     lines: [
       { who: 'player', text: '少し歩いていただけますか？' },
@@ -195,7 +195,7 @@ export const SUZUKI_CHECKS: CheckDef<SuzukiCheckId>[] = [
   {
     id: 'gait',
     label: '歩き方を見る',
-    minutes: 15,
+    minutes: 10,
     hotspot: { x: 200, y: 100, w: 70, h: 60 },
     lines: [
       { who: 'narration', text: '和子さんは杖をついて歩くが、数歩ごとに体が左右に揺れる。' },

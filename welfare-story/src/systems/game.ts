@@ -2,7 +2,7 @@
 // UI からはこのクラスのメソッドだけを呼び、戻り値の会話（Line[]）を表示する。
 
 import { type GameState, type ScreenId, type Proposal, type Placement, type DailyReport, newGame, saveGame, clamp, salesKey, fmtYen, snapshot } from '../core/state';
-import { STAFF, STAFF_ACTIONS, STAFF_GREET, STAFF_REPORT_NONE, STAFF_HELP_LINES, HELP_TRUST, OVERTIME_PENALTY, RUSH_BONUS, HARD_END, type StaffId, type StaffActionId } from '../data/staff';
+import { STAFF, STAFF_ACTIONS, STAFF_GREET, STAFF_REPORT_NONE, STAFF_HELP_LINES, HELP_TRUST, OVERTIME_PENALTY, RUSH_BONUS, HARD_END, ACCOMPANY_FEE, type StaffId, type StaffActionId } from '../data/staff';
 import { DAY_END, DAY_START, LUNCH_LEN, LUNCH_FROM, LUNCH_DEADLINE, ADMIN_LEN, LAST_DAY, fmtTime } from '../core/time';
 import { LOCATIONS, travelTime, type LocationId } from '../data/locations';
 import { CMS, OFFICES, SALES_ACTIONS, SALES_LINES, CONSULT_LINES, REPEAT_LINE, REFERRAL_TRUST, NEIGHBOR_TRUST, repeatFactor, type CmId, type OfficeId, type SalesActionId } from '../data/offices';
@@ -14,6 +14,9 @@ import { PRODUCTS, type ProductId } from '../data/products';
 import { POSITIONS } from '../data/floorplan';
 import { SHOP_ITEMS, BASE_DAILY_INCOME, type ShopItemId } from '../data/shop';
 import { judgeFit, removableItems, tanakaGood, suzukiGood } from './evaluation';
+import { URGENTS, type UrgentDef } from '../data/urgent';
+import { OPTIONS } from '../data/products';
+import { MAINTENANCE_FEE } from '../data/shop';
 
 export interface Toast {
   text: string;
@@ -104,7 +107,8 @@ export class Game {
     const toasts: Toast[] = [];
     if (s.rushDays.includes(s.day)) return toasts;
     s.rushDays.push(s.day);
-    const cm: CmId | null = kind === 'sato' ? s.sato.referredBy : kind === 'tanaka' ? 'ito' : kind === 'suzuki' ? s.suzuki.referredBy : 'takahashi';
+    const u = this.nextUrgent(true);
+    const cm: CmId | null = kind === 'sato' ? s.sato.referredBy : kind === 'tanaka' ? 'ito' : kind === 'suzuki' ? s.suzuki.referredBy : u ? u.cm : null;
     if (cm) this.trustChange(cm, RUSH_BONUS, toasts, '（即日対応）');
     this.log('利用者対応を優先（残業覚悟）');
     this.commit();
@@ -411,7 +415,8 @@ export class Game {
     const st = this.s.sato;
     if (!st.proposal) return 'assess';
     if (st.monitored) return 'after';
-    if (this.s.day >= LAST_DAY) return 'monitor';
+    // 設置から2日たつか、最終日になったらモニタリング
+    if (this.s.day >= LAST_DAY || this.s.day - st.proposal.day >= 2) return 'monitor';
     return 'waiting';
   }
 
@@ -433,13 +438,24 @@ export class Game {
   }
 
   installMinutes(count: number): number {
-    return (this.s.sato.proposal ? 15 : 25) + count * 10;
+    const base = (this.s.sato.proposal ? 15 : 20) + count * 10;
+    return this.accompanied() ? Math.max(15, base - 15) : base;
+  }
+
+  /** 今日、西野さんが同行しているか */
+  accompanied(): boolean {
+    return this.s.accompanyDays.includes(this.s.day);
   }
 
   private setSatoRentals(placements: Placement[]): void {
     this.s.rentals = this.s.rentals.filter((r) => r.client !== 'sato');
     for (const pl of placements) {
-      this.s.rentals.push({ client: 'sato', product: pl.product, label: `佐藤様（${PRODUCTS[pl.product].name}・${POSITIONS[pl.position].label.slice(2)}）` });
+      this.s.rentals.push({
+        client: 'sato',
+        product: pl.product,
+        option: pl.option,
+        label: `佐藤様（${PRODUCTS[pl.product].name}${pl.option ? `＋${OPTIONS[pl.option].name}` : ''}・${POSITIONS[pl.position].label.slice(2)}）`,
+      });
     }
   }
 
@@ -456,10 +472,18 @@ export class Game {
       st.reproposed = true;
     }
     this.setSatoRentals(p.placements);
+    // 付属手すりの部品代
+    const parts = p.placements.reduce((a, pl) => a + (pl.option ? OPTIONS[pl.option].price : 0), 0);
+    const toasts: Toast[] = [];
+    if (parts) {
+      this.s.money -= parts;
+      this.s.spent += parts;
+      toasts.push({ text: `付属手すりの部品代 -${fmtYen(parts)}`, tone: 'down' });
+    }
     this.log(isRe ? '佐藤様宅：再提案・設置' : '佐藤様宅：福祉用具を試用設置');
     const lines = this.spend(minutes);
     this.commit();
-    return ok(lines);
+    return ok(lines, toasts);
   }
 
   monitorSato(): ActionResult {
@@ -475,8 +499,12 @@ export class Game {
     if (remove.length) {
       const keep = st.proposal!.placements.filter((pl) => !remove.some((r) => r.placement === pl));
       this.setSatoRentals(keep);
-      lines.push({ who: 'narration', text: `使えなかった手すり（${remove.length}点）を引き上げた。その分のレンタル収入はなくなる。` });
-      toasts.push({ text: `レンタル引き上げ ${remove.length}点`, tone: 'down' });
+      const fee = remove.length * MAINTENANCE_FEE;
+      this.s.money -= fee;
+      this.s.spent += fee;
+      this.s.maintenancePaid += fee;
+      lines.push({ who: 'narration', text: `使えなかった手すり（${remove.length}点）を引き上げた。レンタル収入がなくなり、消毒・点検費${fmtYen(fee)}もかかった。` });
+      toasts.push({ text: `レンタル引き上げ ${remove.length}点・消毒点検費 -${fmtYen(fee)}`, tone: 'down' });
     }
     this.commit();
     return ok(lines, toasts);
@@ -567,7 +595,7 @@ export class Game {
   // ------------------------------------------------------------ 店舗
 
   dailyIncome(): number {
-    return BASE_DAILY_INCOME + this.s.rentals.reduce((a, r) => a + PRODUCTS[r.product].rentPerDay, 0);
+    return BASE_DAILY_INCOME + this.s.rentals.reduce((a, r) => a + PRODUCTS[r.product].rentPerDay + (r.option ? OPTIONS[r.option].rentPerDay : 0), 0);
   }
 
   buy(id: ShopItemId): ActionResult {
@@ -607,6 +635,7 @@ export class Game {
         L('佐藤様のお宅では、まず本人の希望を聞くこと。それから動作と住環境ね。'),
         L('ベッドの立ち上がりだけじゃなく、トイレまでの「道のり」全体を見てあげて。手すりは何か所に付けてもいいのよ。'),
         L('据置型の手すりはね、ベッドの枕元側、座った位置のすぐ横に置くのが基本。足元側だと手が届かないの。ここ、新人がよく間違えるところよ。'),
+        L('設置場所で迷ったら、西野さんに相談してみて。同行もお願いできるわ（同行費はかかるけど）。'),
       ];
     }
     const cm = s.sato.referredBy;
@@ -698,7 +727,7 @@ export class Game {
     if (s.day >= LAST_DAY) {
       s.finished = true;
       s.screen = 'result';
-      this.log('3日間の業務を終えた');
+      this.log('4日間の業務を終えた');
       this.commit();
       return { lines, toasts, report };
     }
@@ -748,7 +777,7 @@ export class Game {
     if (s.suzuki.referred) t.push('suzuki-referral');
     if (s.suzuki.done) t.push('suzuki-done');
     if (s.sato.monitored) t.push('sato-monitor');
-    if (s.urgent.choice === 'now') t.push('urgent');
+    if (Object.values(s.urgents).some((v) => v === 'now')) t.push('urgent');
     return t.filter((x) => !s.staffReported.includes(`${id}:${x}`));
   }
 
@@ -761,17 +790,27 @@ export class Game {
       case 'suzuki-referral': return '隣の席のケアマネさんから、鈴木和子様をご紹介いただきました。';
       case 'suzuki-done': return '鈴木様に歩行車を納品しました。';
       case 'sato-monitor': return `佐藤様のモニタリング結果は「${judgeFit(s.sato.proposal!).outcome}」でした。`;
-      case 'urgent': return '小川様の車いすのブレーキ、その日のうちに直してきました。';
+      case 'urgent': return 'ケアマネさんからの急ぎの依頼に、その日のうちに対応してきました。';
       default: return '';
     }
   }
 
   canStaffHelp(id: StaffId): string | null {
     const s = this.s;
-    if (!STAFF[id].canHelp) return `${STAFF[id].name}には頼めない仕事です。`;
+    if (STAFF[id].special !== 'admin') return `${STAFF[id].name}には頼めない仕事です。`;
     if (s.adminDone) return '今日の事務処理はもう済んでいます。';
     if (s.helpedDays.includes(s.day)) return '今日はもう手伝ってもらいました。';
+    if (s.urgentHelp.some((h) => h.day === s.day && h.staff === id)) return '今日は急ぎの対応をお願いしたので、これ以上は頼めません。';
     if (s.staffTrust[id] < HELP_TRUST) return `まだ頼めるほどの関係ではありません（${STAFF[id].name}との信頼度${HELP_TRUST}以上で頼めます）。ふだんから声をかけたり、報告したりしましょう。`;
+    return null;
+  }
+
+  canAccompany(): string | null {
+    const s = this.s;
+    if (s.accompanyDays.includes(s.day)) return '今日はもう同行をお願いしています。';
+    if (s.urgentHelp.some((h) => h.day === s.day && h.staff === 'nishino')) return '西野さんは急ぎの対応に出ていて、今日は同行できません。';
+    if (s.staffTrust.nishino < 30) return '「悪い、今日は自分の訪問で手一杯なんだ」と断られてしまった。（西野さんとの信頼度30以上で頼めます）';
+    if (s.money < ACCOMPANY_FEE) return `同行費（${fmtYen(ACCOMPANY_FEE)}）が足りません。`;
     return null;
   }
 
@@ -793,12 +832,24 @@ export class Game {
         gain = 3;
       }
     } else if (action === 'report') {
-      const topics = this.staffTopics(id);
-      if (!topics.length) lines.push(STAFF_REPORT_NONE[id]);
+      // 報連相の順番：まず直属の指導係（中村先輩）へ。大事なことは店長へ。部長へは中村先輩に報告してから
+      const IMPORTANT = ['sato-referral', 'sato-install', 'sato-monitor', 'suzuki-referral'];
+      let topics = this.staffTopics(id);
+      if (id === 'nishino') topics = [];
+      if (id === 'yamaguchi') topics = topics.filter((t) => IMPORTANT.includes(t));
+      if (id === 'kikuchi') {
+        const notYet = topics.filter((t) => !s.staffReported.includes(`nakamura:${t}`));
+        if (notYet.length) {
+          lines.push({ who: 'player', text: this.topicText(notYet[0]) }, { who, text: 'その話、中村にはもう報告したのか？ まずは指導係に報告しなさい。順番を間違えるな。', face: 'worry' });
+          topics = [];
+        } else topics = topics.filter((t) => IMPORTANT.includes(t));
+      }
+      if (!topics.length && !lines.length) lines.push(STAFF_REPORT_NONE[id]);
+      const per = id === 'nakamura' ? 6 : 3;
       for (const t of topics) {
         s.staffReported.push(`${id}:${t}`);
         lines.push({ who: 'player', text: this.topicText(t) });
-        gain += 5;
+        gain += per;
       }
       if (topics.length) {
         lines.push(
@@ -816,8 +867,21 @@ export class Game {
         if (id === 'nakamura') lines.push(...this.seniorHint());
         else if (id === 'yamaguchi') lines.push({ who, text: '迷ったら、まず利用者さんの「やりたいこと」に立ち返ること。それと、動いたらすぐ報告。ケアマネさんにも、社内にもね。' });
         else if (id === 'kikuchi') lines.push({ who, text: '利用者対応で遅くなるのは構わん。だが営業で残業はするな。午前に営業、午後に訪問、と決めておくと段取りがいい。' });
-        else lines.push({ who, text: `事務処理は1日${ADMIN_LEN}分かかるだろ？ 仲良くなったら手伝うよ。俺か中村さんに頼めば半分で済むぜ。`, face: 'smile' });
+        else lines.push(...this.nishinoAdvice());
       }
+    } else if (action === 'accompany') {
+      const why = id === 'nishino' ? this.canAccompany() : `${def.name}には頼めない仕事です。`;
+      if (why) {
+        lines.push({ who: 'narration', text: why });
+        this.commit();
+        return ok(lines);
+      }
+      s.accompanyDays.push(s.day);
+      s.money -= ACCOMPANY_FEE;
+      s.spent += ACCOMPANY_FEE;
+      lines.push(...STAFF_HELP_LINES[id], { who: 'narration', text: `今日の利用者宅への訪問に、西野さんが同行してくれる。設置場所の良し悪しがその場でわかり、設置も早く終わる。（同行費 ${fmtYen(ACCOMPANY_FEE)}）` });
+      toasts.push({ text: `同行費 -${fmtYen(ACCOMPANY_FEE)}`, tone: 'down' });
+      this.log('西野さんに同行を依頼');
     } else {
       const why = this.canStaffHelp(id);
       if (why) {
@@ -830,48 +894,101 @@ export class Game {
       this.log(`${def.name}に事務処理を手伝ってもらう約束をした`);
     }
     this.staffChange(id, gain, toasts);
-    if (action !== 'help') this.log(`${def.name}：${act.label}`);
+    if (action !== 'help' && action !== 'accompany') this.log(`${def.name}：${act.label}`);
     lines.push(...this.spend(act.minutes));
     this.commit();
     return ok(lines, toasts);
   }
 
-  // ------------------------------------------------------------ 急ぎの電話（2日目の午後）
-
-  urgentPending(): boolean {
-    const s = this.s;
-    return s.day === 2 && s.time >= 13 * 60 && !s.urgent.fired && !s.finished;
-  }
-
-  urgentLines(): Line[] {
+  /** 西野さんの設置アドバイス */
+  nishinoAdvice(): Line[] {
+    const w = 'nishino' as const;
+    if (!this.s.sato.referred) return [{ who: w, text: '設置の相談なら任せとけ。依頼が入ったら、また声をかけてくれ。', face: 'smile' }];
     return [
-      { who: 'narration', text: '……プルルル。携帯電話が鳴った。さくら居宅の高橋ケアマネからだ。' },
-      { who: 'takahashi', text: 'もしもし、急ぎでごめんなさい！ お店でレンタルしている小川さんの車いす、ブレーキが効かなくなったって連絡があったの。' },
-      { who: 'takahashi', text: 'ご家族が不安がっていて……今日中に見てもらえないかしら？', face: 'worry' },
+      { who: w, text: '手すりはな、「その人がどこで、どの向きで力を入れるか」で場所が決まるんだ。' },
+      { who: w, text: 'ベッドからの立ち上がりなら、座った位置のすぐ横。つまり枕元側だ。足元側だと手が届かない。' },
+      { who: w, text: 'ナイスポジションバーには付属の手すりも付けられる。立ち上がりにはウェーブ型、扉の前ならD型が使いやすいぞ。' },
+      { who: w, text: 'それと、トイレまでの道のり全体を見ること。扉とトイレの中も忘れるなよ。', face: 'smile' },
     ];
   }
 
-  respondUrgent(choice: 'now' | 'later'): ActionResult {
+  /** 「次にやること」の案内 */
+  suggest(): { text: string; dest: LocationId | null } {
     const s = this.s;
-    s.urgent = { fired: true, choice };
+    const here = s.location;
+    const go = (dest: LocationId, text: string) => ({ text, dest: dest === here ? null : dest });
+    if (s.sato.proposal && !s.sato.monitored && this.satoMode() === 'monitor') return go('satoHome', '佐藤様のモニタリング（生活の様子を確認する）');
+    if (!s.tanaka.done && s.day <= 2) return go('tanakaHome', `田中様のモニタリング（期限は2日目${s.day === 2 ? '＝今日' : ''}）`);
+    for (const cm of Object.keys(CMS) as CmId[]) {
+      if (this.salesTopics(cm).own.length) return go(CMS[cm].office, `${CMS[cm].name}に報告する（利用者報告）`);
+    }
+    if (!s.sato.referred) return go(s.tanaka.done ? 'aozora' : 'sakura', 'ケアマネに営業する（信頼されると「困りごとの相談」から依頼につながる）');
+    if (!s.sato.proposal) return go('satoHome', '佐藤様のアセスメントと提案');
+    if (this.staffTopics('nakamura').length) return go('store', '店に戻って、中村先輩に報告する');
+    if (s.suzuki.referred && !s.suzuki.done) return go('suzukiHome', '鈴木様を訪問する');
+    if (!s.adminDone && s.time >= 15 * 60) return go('store', '店に戻って事務処理をする');
+    return go('store', s.day >= LAST_DAY ? '店に戻って最終日の業務を終える' : '店に戻って今日の業務を終える');
+  }
+
+  // ------------------------------------------------------------ 突発の依頼（急ぎの電話）
+
+  /** いま発生すべき突発の依頼 */
+  nextUrgent(force = false): UrgentDef | null {
+    const s = this.s;
+    if (s.finished) return null;
+    return URGENTS.find((u) => u.day === s.day && !s.urgents[u.id] && (force || s.time >= u.after)) ?? null;
+  }
+
+  /** 同じ日に突発が2件以上あるか（ヘルプを頼める） */
+  urgentHeavyDay(): boolean {
+    return URGENTS.filter((u) => u.day === this.s.day).length >= 2;
+  }
+
+  /** 突発の対応を同僚に頼めるか。断られる場合は理由 */
+  canAskUrgentHelp(id: StaffId): string | null {
+    const s = this.s;
+    const name = STAFF[id].name;
+    if (STAFF[id].special === null) return `${name}には頼めません。`;
+    if (s.urgentHelp.some((h) => h.day === s.day)) return 'もう今日は一度助けてもらいました。';
+    if (id === 'nishino' && s.accompanyDays.includes(s.day)) return '西野さんは今日、あなたの同行で手が空いていません。';
+    if (id === 'nakamura' && s.helpedDays.includes(s.day)) return '中村先輩は、あなたの書類整理を手伝っていて手が空いていません。';
+    if (s.staffTrust[id] < HELP_TRUST) return `「ごめん、今は手が離せないんだ……」と断られてしまった。（${name}との信頼度が${HELP_TRUST}以上なら引き受けてもらえます）`;
+    return null;
+  }
+
+  respondUrgent(u: UrgentDef, choice: 'now' | 'later' | 'help', staff?: StaffId): ActionResult {
+    const s = this.s;
+    s.urgents[u.id] = choice;
     const lines: Line[] = [];
     const toasts: Toast[] = [];
+    const who = CMS[u.cm].speaker;
     if (choice === 'now') {
       lines.push(
         { who: 'player', text: 'わかりました。すぐに伺います！' },
-        { who: 'narration', text: '小川様のお宅へ急行し、ブレーキを調整した。車いすの点検も済ませた。（移動・作業 60分）' },
-        { who: 'takahashi', text: 'もう直してくれたの？ 本当に助かったわ。あなたに頼んでよかった！', face: 'smile' },
+        { who: 'narration', text: `${u.doneText}（移動・作業 ${u.minutes}分）` },
+        { who, text: 'もう対応してくれたの？ 本当に助かったわ！', face: 'smile' },
       );
-      this.trustChange('takahashi', 8, toasts, '（急ぎの対応）');
-      lines.push(...this.spend(60));
-      this.log('急ぎの電話：小川様の車いすをその日のうちに修理');
+      this.trustChange(u.cm, 8, toasts, '（急ぎの対応）');
+      lines.push(...this.spend(u.minutes));
+      this.log(`突発：${u.title}をその日のうちに対応`);
+    } else if (choice === 'help' && staff) {
+      const st = STAFF[staff];
+      s.urgentHelp.push({ day: s.day, staff });
+      lines.push(
+        { who: 'player', text: `${st.name}、急ぎの対応をお願いできませんか……？` },
+        { who: st.speaker, text: 'わかった、こっちは任せて。あなたは今の予定を続けて。', face: 'smile' },
+        { who: 'narration', text: `${st.name}が代わりに対応してくれた。${u.doneText}` },
+        { who, text: 'お店のほかの方が来てくれたわ。チームで動いてくれて助かる。', face: 'smile' },
+      );
+      this.trustChange(u.cm, 4, toasts, '（同僚が対応）');
+      this.log(`突発：${u.title}を${st.name}に依頼`);
     } else {
       lines.push(
         { who: 'player', text: '申し訳ありません、今日は予定が詰まっていて……明日の朝いちばんに伺います。' },
-        { who: 'takahashi', text: 'そう……。ブレーキが効かないのは危ないから、ご家族には車いすを使わないよう伝えておくわ。', face: 'worry' },
+        { who, text: 'そう……。ご家族には、使わないよう伝えておくわ。', face: 'worry' },
       );
-      this.trustChange('takahashi', -4, toasts);
-      this.log('急ぎの電話：小川様は翌朝の対応に');
+      this.trustChange(u.cm, -4, toasts);
+      this.log(`突発：${u.title}は翌日の対応に`);
     }
     this.commit();
     return ok(lines, toasts);

@@ -86,9 +86,27 @@ export const SCORE_MAX = {
 export const SCORE_ITEMS = {
   hope: { checkedHope: 12, checkedRoute: 4, solvesGoal: 4 },
   body: { checkedStandup: 12, checkedBed: 8 },
-  product: { core: 12, door: 4, toilet: 4 },
+  product: { core: 10, door: 4, toilet: 4, option: 2 },
   safety: { corePosition: 9, noBadPlacement: 4, rugHandled: 4, caseHandled: 4, safetyChecks: 4 },
   follow: { family: 4, reportAfterInstall: 4, reportAfterMonitoring: 3, tanakaOnTime: 4 },
+};
+
+/** ナイスポジションバーの付属手すりの適合（仮） */
+export const OPTION_FIT: Record<PositionId, Partial<Record<'wave' | 'd', { ok: boolean; reason: string }>>> = {
+  head: {
+    wave: { ok: true, reason: '波形の握りで、高さを変えながら段階的に立ち上がれる。' },
+    d: { ok: false, reason: 'D型は横向きの支え。立ち上がりにはウェーブ型のほうが合う。' },
+  },
+  door: {
+    d: { ok: true, reason: 'D型の横向きの握りで、扉を開け閉めするときに体を支えやすい。' },
+    wave: { ok: false, reason: '扉の前では、横から体を支えるD型のほうが合う。' },
+  },
+  toilet: {
+    wave: { ok: true, reason: '便座からの立ち上がりを段階的に支えられる。' },
+    d: { ok: true, reason: '横向きの握りで、座るときの体の向きを支えやすい。' },
+  },
+  foot: {},
+  hall: {},
 };
 
 /** 重大な安全上の問題があった場合、合計点の上限（他の得点で相殺しない） */

@@ -5,7 +5,8 @@ import type { LocationId } from '../data/locations';
 import type { CmId, SalesActionId } from '../data/offices';
 import { CMS } from '../data/offices';
 import type { SatoCheckId, TanakaCheckId, TanakaActionId, SuzukiCheckId, SuzukiOptionId } from '../data/clients';
-import type { ProductId } from '../data/products';
+import type { ProductId, OptionId } from '../data/products';
+import type { UrgentId } from '../data/urgent';
 import type { PositionId, AdjustId } from '../data/floorplan';
 import type { ShopItemId } from '../data/shop';
 import { START_MONEY } from '../data/shop';
@@ -16,6 +17,8 @@ export type ScreenId = 'title' | 'store' | 'office' | 'home' | 'placement' | 're
 export interface Placement {
   product: ProductId;
   position: PositionId;
+  /** ナイスポジションバーの付属手すり */
+  option?: OptionId;
 }
 
 export interface Proposal {
@@ -31,6 +34,7 @@ export type ClientId = 'sato' | 'tanaka' | 'suzuki';
 export interface Rental {
   client: ClientId;
   product: ProductId;
+  option?: OptionId;
   label: string;
 }
 
@@ -88,7 +92,9 @@ export interface DailyReport {
 }
 
 export interface GameState {
-  version: 3;
+  version: 4;
+  /** 主人公の名前 */
+  playerName: string;
   day: number;
   time: number;
   location: LocationId;
@@ -129,8 +135,16 @@ export interface GameState {
   rushDays: number[];
   /** 日ごとの残業（分） */
   overtimeLog: { day: number; minutes: number }[];
-  /** 急ぎの電話イベント */
-  urgent: { fired: boolean; choice: 'now' | 'later' | null };
+  /** 突発の依頼への対応（すぐ対応／翌日／同僚に依頼） */
+  urgents: Partial<Record<UrgentId, 'now' | 'later' | 'help'>>;
+  /** 突発の対応を同僚に頼んだ記録 */
+  urgentHelp: { day: number; staff: StaffId }[];
+  /** 西野さんに同行してもらった日 */
+  accompanyDays: number[];
+  /** 引き上げで払った消毒・点検費の合計 */
+  maintenancePaid: number;
+  /** 部品代・同行費など、使ったお金の合計 */
+  spent: number;
   /** その日の開始時点の数値（日報用） */
   dayStart: DaySnapshot;
   reports: DailyReport[];
@@ -140,7 +154,7 @@ export interface GameState {
   finished: boolean;
 }
 
-export const SAVE_KEY = 'fukushi-yougu-monogatari.v03';
+export const SAVE_KEY = 'fukushi-yougu-monogatari.v04';
 
 export function newGame(): GameState {
   const trust = {} as Record<CmId, number>;
@@ -148,7 +162,8 @@ export function newGame(): GameState {
   const staffTrust = {} as Record<StaffId, number>;
   for (const st of Object.values(STAFF)) staffTrust[st.id] = st.initialTrust;
   const s: GameState = {
-    version: 3,
+    version: 4,
+    playerName: '',
     day: 1,
     time: DAY_START,
     location: 'store',
@@ -189,7 +204,11 @@ export function newGame(): GameState {
     helpedDays: [],
     rushDays: [],
     overtimeLog: [],
-    urgent: { fired: false, choice: null },
+    urgents: {},
+    urgentHelp: [],
+    accompanyDays: [],
+    maintenancePaid: 0,
+    spent: 0,
     dayStart: { cmTrust: 0, staffTrust: 0, money: 0, dandori: 0 },
     reports: [],
     journal: [],
@@ -226,7 +245,7 @@ export function loadGame(): GameState | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    if (s.version !== 3 || typeof s.day !== 'number') return null;
+    if (s.version !== 4 || typeof s.day !== 'number') return null;
     // 将来の項目追加に備えて、新規データで欠けている項目を補う
     const base = newGame();
     return {
