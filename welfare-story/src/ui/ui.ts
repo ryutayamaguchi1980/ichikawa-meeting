@@ -16,6 +16,9 @@ export class UI {
   readonly pix: Pix;
   readonly overlay: HTMLElement;
   readonly panel: HTMLElement;
+  readonly bar: HTMLElement;
+  /** 絵のすぐ下の、場面切り替えタブの帯 */
+  readonly sceneNav: HTMLElement;
   readonly toasts: HTMLElement;
   private anim: number | null = null;
   private dialogActive = false;
@@ -27,8 +30,10 @@ export class UI {
     this.hud = h('div', { class: 'hud' });
     this.sceneWrap = h('div', { class: 'scene' }, this.canvas, this.overlay);
     this.panel = h('div', { class: 'panel' });
+    this.bar = h('div', { class: 'bar' });
+    this.sceneNav = h('div', { class: 'scene-nav' });
     this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    this.root = h('div', { class: 'game' }, this.hud, this.sceneWrap, this.panel, this.toasts);
+    this.root = h('div', { class: 'game' }, this.hud, this.sceneWrap, this.sceneNav, this.bar, this.panel, this.toasts);
     mount.append(this.root);
   }
 
@@ -57,6 +62,7 @@ export class UI {
 
   clearOverlay(): void {
     clear(this.overlay);
+    clear(this.sceneNav);
   }
 
   /** シーン上のタップ領域（320x180 座標をパーセントに変換） */
@@ -78,6 +84,20 @@ export class UI {
   setPanel(...nodes: (Node | null | false)[]): void {
     clear(this.panel);
     for (const n of nodes) if (n) this.panel.append(n);
+    this.panel.scrollTop = 0;
+  }
+
+  /** パネル内の最初の .bar-actions を行動バーへ移す（なければバーを隠す） */
+  liftActions(): void {
+    const el = this.panel.querySelector('.bar-actions');
+    this.setBar(el);
+  }
+
+  /** 絵のすぐ下の、スクロールしない行動バー */
+  setBar(...nodes: (Node | null | false)[]): void {
+    clear(this.bar);
+    for (const n of nodes) if (n) this.bar.append(n);
+    this.bar.hidden = !this.bar.childNodes.length;
   }
 
   get busy(): boolean {
@@ -160,6 +180,7 @@ export class UI {
   toast(items: Toast[]): void {
     items.forEach((t, i) => {
       window.setTimeout(() => {
+        while (this.toasts.children.length >= 3) this.toasts.firstElementChild?.remove();
         const el = h('div', { class: `toast ${t.tone}` }, t.tone === 'up' ? '▲ ' : t.tone === 'down' ? '▼ ' : '★ ', t.text);
         this.toasts.append(el);
         audio.play(t.tone === 'down' ? 'warn' : t.tone === 'info' ? 'success' : 'check');

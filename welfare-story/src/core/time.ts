@@ -7,7 +7,13 @@ export const LUNCH_LEN = 60; // 休憩60分
 export const LUNCH_FROM = 11 * 60 + 30; // 11:30 から休憩可能
 export const LUNCH_DEADLINE = 14 * 60; // 14:00 までに休憩を取らないと先輩から声がかかる
 export const ADMIN_LEN = 60; // 事務処理60分
-export const LAST_DAY = 3;
+export const LAST_DAY = 5;
+
+export const DAY_NAMES = ['', '月曜', '火曜', '水曜', '木曜', '金曜'];
+
+export function dayLabel(week: number, day: number): string {
+  return `${week}週目 ${DAY_NAMES[day] ?? ''}`;
+}
 
 export function fmtTime(min: number): string {
   const h = Math.floor(min / 60);

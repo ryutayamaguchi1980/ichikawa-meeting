@@ -20,15 +20,32 @@ export interface Look {
   elder?: boolean;
   uniform?: boolean;
   mustache?: boolean;
+  /** 襟付きシャツ＋緑のネックストラップ（店舗スタッフ共通） */
+  lanyard?: boolean;
+  /** 黒のスーツ（部長） */
+  suit?: boolean;
 }
 
 const SKIN = { skin: '#f6cfae', skinShade: '#e0a985' };
-const UNIFORM = { cloth: '#4f9e86', clothShade: '#377a66', uniform: true };
+const PINK = { cloth: '#f4bcc8', clothShade: '#dc9cab', pants: '#26242a', lanyard: true };
 
 export const LOOKS: Record<Exclude<Speaker, 'narration'>, Look> = {
-  player: { ...SKIN, ...UNIFORM, hair: '#5a3a26', hairShade: '#3d261a', style: 'short', pants: '#3b4660', bg: '#cfe8dc' },
-  senior: { ...SKIN, ...UNIFORM, hair: '#3a2a22', hairShade: '#241913', style: 'pony', pants: '#3b4660', bg: '#f3dcc0', glasses: true },
+  player: { ...SKIN, ...PINK, hair: '#2e2420', hairShade: '#1c1512', style: 'short', bg: '#cfe8dc' },
+  senior: { ...SKIN, ...PINK, hair: '#4a2c20', hairShade: '#2e1a12', style: 'bob', bg: '#f3dcc0' },
+  kikuchi: { ...SKIN, hair: '#3a3a3a', hairShade: '#222', style: 'side', cloth: '#26262c', clothShade: '#16161a', pants: '#1e1e24', bg: '#e2e2e6', suit: true },
+  yamaguchi: { ...SKIN, ...PINK, hair: '#241a16', hairShade: '#140e0b', style: 'short', bg: '#e6f0d8', glasses: true },
+  nishino: { ...SKIN, ...PINK, hair: '#5a3a26', hairShade: '#3d261a', style: 'short', bg: '#dceaf4', glasses: true },
   takahashi: { ...SKIN, hair: '#6b3f2a', hairShade: '#4a2a1b', style: 'bob', cloth: '#e98fa6', clothShade: '#c96e86', pants: '#5c4a60', bg: '#fbe0e6', glasses: true },
+  sasaki: { ...SKIN, hair: '#8a5a3a', hairShade: '#6a4028', style: 'shoulder', cloth: '#f2c48a', clothShade: '#d8a468', pants: '#6a5a4a', bg: '#fdeedd' },
+  yamamoto: { ...SKIN, hair: '#c9c3bd', hairShade: '#9e9790', style: 'bob', cloth: '#7a9a6a', clothShade: '#5e7c50', pants: '#4a4a4a', bg: '#e4eed8', glasses: true },
+  kobayashi: { ...SKIN, hair: '#4a2e22', hairShade: '#2e1c14', style: 'pony', cloth: '#f7e08a', clothShade: '#dcc068', pants: '#3e4a6a', bg: '#fdf6d8' },
+  suzuki: { skin: '#f3cdb0', skinShade: '#d9a888', hair: '#cfcac4', hairShade: '#a8a29c', style: 'bob', cloth: '#7fb0c8', clothShade: '#5e90a8', pants: '#5a5a6a', bg: '#e2eff4', elder: true, glasses: true },
+  takagi: { skin: '#efc6a2', skinShade: '#d39f7a', hair: '#bdb8b2', hairShade: '#96908a', style: 'short', cloth: '#7a8a5a', clothShade: '#5e6c44', pants: '#4b4a52', bg: '#e6ecd8', elder: true },
+  matsui: { skin: '#f3cdb0', skinShade: '#d9a888', hair: '#cbc4bc', hairShade: '#a39c94', style: 'shoulder', cloth: '#e3a4a4', clothShade: '#c48484', pants: '#6a5a6a', bg: '#f6e4e4', elder: true },
+  okada: { skin: '#efc6a2', skinShade: '#d39f7a', hair: '#e4e2de', hairShade: '#b9b4ae', style: 'bald', cloth: '#5a7aa0', clothShade: '#405c80', pants: '#4b4a52', bg: '#dde6f0', elder: true },
+  fujii: { skin: '#f3cdb0', skinShade: '#d9a888', hair: '#8a7a70', hairShade: '#6a5a50', style: 'bun', cloth: '#d8c070', clothShade: '#b8a050', pants: '#5a5060', bg: '#f6f0d8', elder: true },
+  oonishi: { skin: '#efc6a2', skinShade: '#d39f7a', hair: '#4a4a4a', hairShade: '#2e2e2e', style: 'side', cloth: '#9a6a8a', clothShade: '#7a4e6c', pants: '#3e3e48', bg: '#ecdde8', elder: true, glasses: true },
+  kazoku: { ...SKIN, hair: '#6a5a50', hairShade: '#4a3c34', style: 'bob', cloth: '#9ab89a', clothShade: '#7a987a', pants: '#5a5a5a', bg: '#e8f0e4' },
   ito: { ...SKIN, hair: '#2a2430', hairShade: '#17131c', style: 'side', cloth: '#3f5f96', clothShade: '#2c4573', pants: '#2c3346', bg: '#d8e6f6' },
   sato: { skin: '#f3cdb0', skinShade: '#d9a888', hair: '#dcdad6', hairShade: '#b3aeaa', style: 'bun', cloth: '#a98cc6', clothShade: '#8669a6', pants: '#6b5a72', bg: '#efe2f4', elder: true },
   daughter: { ...SKIN, hair: '#4a3024', hairShade: '#32201a', style: 'shoulder', cloth: '#d8b58a', clothShade: '#b8936a', pants: '#5a5060', bg: '#f4ead8' },
@@ -37,8 +54,21 @@ export const LOOKS: Record<Exclude<Speaker, 'narration'>, Look> = {
 
 export const SPEAKER_NAMES: Record<Speaker, string> = {
   player: 'あなた',
-  senior: '森川先輩',
+  senior: '中村先輩',
+  kikuchi: '菊池部長',
+  yamaguchi: '山口店長',
+  nishino: '西野さん',
   takahashi: '高橋ケアマネ',
+  sasaki: '佐々木ケアマネ',
+  yamamoto: '山本ケアマネ',
+  kobayashi: '小林ケアマネ',
+  suzuki: '鈴木和子さん',
+  takagi: '高木勇さん',
+  matsui: '松井久子さん',
+  okada: '岡田茂さん',
+  fujii: '藤井文子さん',
+  oonishi: '大西誠さん',
+  kazoku: 'ご家族',
   ito: '伊藤ケアマネ',
   sato: '佐藤花子さん',
   daughter: '娘さん',
@@ -63,6 +93,25 @@ export function drawPortrait(p: Pix, who: Exclude<Speaker, 'narration'>, face: F
     p.rect(19, 41, 10, 1, C.white);
     p.box(30, 42, 7, 4, C.white, C.inkSoft);
     p.hline(31, 43, 4, L.clothShade);
+  } else if (L.suit) {
+    // 白シャツとネクタイ
+    p.line(18, 37, 24, 47, C.white);
+    p.line(30, 37, 24, 47, C.white);
+    p.rect(21, 38, 7, 8, C.white);
+    p.rect(23, 39, 3, 2, '#8a2a3a');
+    p.rect(23, 41, 3, 7, '#a8344a');
+    p.line(18, 38, 22, 47, L.clothShade);
+    p.line(30, 38, 26, 47, L.clothShade);
+  } else if (L.lanyard) {
+    // 襟付きシャツ、ボタン、緑のネックストラップと名札
+    p.line(18, 37, 23, 42, L.clothShade);
+    p.line(30, 37, 25, 42, L.clothShade);
+    p.rect(17, 37, 5, 2, '#fbd8e0');
+    p.rect(27, 37, 5, 2, '#fbd8e0');
+    p.vline(24, 42, 6, L.clothShade);
+    p.line(16, 38, 20, 47, '#3f9a5a');
+    p.line(32, 38, 28, 47, '#3f9a5a');
+    p.box(23, 44, 9, 4, C.white, '#3f9a5a');
   } else if (L.elder) {
     // カーディガン／ベストの合わせ
     p.rect(20, 38, 8, 10, L.style === 'bald' ? '#efe7d6' : '#f6eee0');
@@ -260,6 +309,16 @@ export function drawFigure(p: Pix, who: Exclude<Speaker, 'narration'>, cx: numbe
     p.rect(cx + 1, bodyTop + 4, 3, 2, C.white);
   }
   if (L.elder) p.vline(cx, bodyTop + 2, bodyH - 2, L.clothShade);
+  if (L.suit) {
+    p.rect(cx - 2, bodyTop + 1, 5, 6, C.white);
+    p.rect(cx, bodyTop + 2, 1, 6, '#a8344a');
+  }
+  if (L.lanyard) {
+    p.line(cx - 3, bodyTop + 1, cx - 1, bodyTop + 6, '#3f9a5a');
+    p.line(cx + 3, bodyTop + 1, cx + 1, bodyTop + 6, '#3f9a5a');
+    p.rect(cx - 1, bodyTop + 6, 3, 3, C.white);
+    p.rect(cx - 6, bodyTop + bodyH - 2, 12, 2, '#5a3a2a');
+  }
   // 腕
   p.rect(cx - 9, bodyTop + 1, 3, bodyH - 2, C.ink);
   p.rect(cx + 6, bodyTop + 1, 3, bodyH - 2, C.ink);
