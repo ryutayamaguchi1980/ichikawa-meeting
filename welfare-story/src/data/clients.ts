@@ -1,7 +1,7 @@
 // 利用者データ（すべて架空の人物・情報です）
 // ※ 身体状況・住環境の記述はゲーム用の仮設定です。専門監修のうえ差し替えてください。
 
-export type Speaker = 'player' | 'senior' | 'kikuchi' | 'yamaguchi' | 'nishino' | 'takahashi' | 'sasaki' | 'ito' | 'yamamoto' | 'kobayashi' | 'sato' | 'daughter' | 'tanaka' | 'suzuki' | 'narration';
+export type Speaker = 'player' | 'senior' | 'kikuchi' | 'yamaguchi' | 'nishino' | 'takahashi' | 'sasaki' | 'ito' | 'yamamoto' | 'kobayashi' | 'sato' | 'daughter' | 'tanaka' | 'suzuki' | 'takagi' | 'matsui' | 'okada' | 'fujii' | 'oonishi' | 'kazoku' | 'narration';
 
 export interface Line {
   who: Speaker;

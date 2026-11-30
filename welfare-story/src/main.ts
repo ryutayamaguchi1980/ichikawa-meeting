@@ -6,9 +6,11 @@ import { Game } from './systems/game';
 import { UI } from './ui/ui';
 import { loadGame, clearSave } from './core/state';
 import { audio } from './core/audio';
-import { MORNING } from './data/story';
+import { morningLines } from './data/story';
 import { h } from './ui/dom';
-import { fmtYen, type DailyReport } from './core/state';
+import { fmtYen, dayKey, type DailyReport } from './core/state';
+import { dayLabel } from './core/time';
+import { resetPlacementDraft } from './screens/placement';
 import { renderHud, handleUrgent } from './screens/common';
 import { renderTitle } from './screens/title';
 import { renderStore, openPlanner } from './screens/store';
@@ -56,7 +58,7 @@ function render(): void {
       renderPlacement(app);
       break;
     case 'result':
-      renderResult(app, restart);
+      renderResult(app, restart, continueWeek);
       break;
     default:
       renderStore(app, endDay, plan);
@@ -66,14 +68,17 @@ function render(): void {
 
 async function playDayIntro(): Promise<void> {
   const s = app.game.s;
-  if (s.seenIntro.includes(s.day)) return;
-  s.seenIntro.push(s.day);
+  const key = dayKey(s);
+  if (s.seenIntro.includes(key)) return;
+  s.seenIntro.push(key);
   app.game.commit();
-  const lines: Line[] = [{ who: 'narration', text: `── ${s.day}日目 ──` }, ...(MORNING[s.day] ?? [])];
-  if (s.day === 3 && !s.sato.proposal) {
-    lines.push({ who: 'senior', text: '佐藤様の提案がまだね……。今日中に設置して、その場で様子を確かめましょう。' });
+  await ui.say([{ who: 'narration', text: `── ${dayLabel(s.week, s.day)} ──` }, ...morningLines(s.week, s.day)]);
+  const ev = app.game.morningEvents();
+  if (ev.lines.length) {
+    render();
+    await ui.say(ev.lines);
+    ui.toast(ev.toasts);
   }
-  await ui.say(lines);
   await plan();
 }
 
@@ -86,19 +91,41 @@ function startNew(): void {
   audio.unlock();
   audio.startBgm();
   const input = h('input', { id: 'player-name', class: 'name-input', type: 'text', maxlength: '8', placeholder: '例：山田', autocomplete: 'off' }) as HTMLInputElement;
+  let hints = true;
+  const hintBtns = h('div', { class: 'who-tabs' });
+  const drawHint = () => {
+    hintBtns.replaceChildren(
+      h('button', { class: `who-tab ${hints ? 'on' : ''}`, onclick: () => { hints = true; drawHint(); } }, 'ヒントあり（はじめての方）'),
+      h('button', { class: `who-tab ${!hints ? 'on' : ''}`, onclick: () => { hints = false; drawHint(); } }, 'ヒントなし（腕だめし）'),
+    );
+  };
+  drawHint();
   const begin = () => {
     app.game.reset();
     app.game.s.playerName = input.value.trim().slice(0, 8) || '新人';
+    app.game.s.hints = hints;
     app.game.commit();
+    resetPlacementDraft();
     onTitle = false;
     render();
     void playDayIntro();
   };
-  void ui.modal('あなたの名前（名字）を教えてください', h('div', {},
+  void ui.modal('研修をはじめる', h('div', { class: 'start-form' },
+    h('label', { for: 'player-name' }, 'あなたの名前（名字）'),
     input,
-    h('p', { class: 'note' }, '利用者さんは、3回目の訪問から名前で呼んでくれるようになります。空欄のときは「新人」になります。'),
+    h('p', { class: 'note' }, '利用者さんは3回目の訪問から、ケアマネさんは何日か通うと、名前で呼んでくれるようになります。空欄のときは「新人」になります。'),
+    h('div', { class: 'group-title' }, 'ヒント'),
+    hintBtns,
+    h('p', { class: 'note' }, 'ヒントなしでは、確認したときの考え（独り言）や先輩の具体的な助言、「動きを確かめる」の！マークなどが出ません。'),
   ), [{ label: 'はじめる', primary: true, onClick: begin }]);
   window.setTimeout(() => input.focus(), 50);
+}
+
+function continueWeek(): void {
+  app.game.continueNextWeek();
+  resetPlacementDraft();
+  render();
+  void playDayIntro();
 }
 
 function continueGame(): void {
@@ -124,7 +151,7 @@ async function endDay(): Promise<void> {
   }
   const before = app.game.s.day;
   const r = app.game.endDay();
-  const summary: Line[] = [{ who: 'narration', text: `${before}日目の業務が終わった。` }, ...r.lines];
+  const summary: Line[] = [{ who: 'narration', text: `${dayLabel(app.game.s.week, before)}の業務が終わった。` }, ...r.lines];
   await ui.say(summary);
   ui.toast(r.toasts);
   if (r.report) await showReport(r.report);
@@ -144,7 +171,7 @@ function showReport(r: DailyReport): Promise<void> {
   const sign = (n: number) => (n > 0 ? `+${n}` : String(n));
   const row = (label: string, value: string, tone = '') => h('div', { class: 'report-row' }, h('span', {}, label), h('span', { class: `v ${tone}` }, value));
   const tone = (n: number) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
-  return ui.modal(`${r.day}日目の日報`, h('div', { class: 'report' },
+  return ui.modal(`${dayLabel(app.game.s.finished ? app.game.s.week : app.game.s.week, r.day)}の日報`, h('div', { class: 'report' },
     row('訪問先', r.visits.length ? r.visits.join('・') : 'なし'),
     row('ケアマネの信頼度（平均）', sign(r.cmDelta), tone(r.cmDelta)),
     row('社内の信頼度（平均）', sign(r.staffDelta), tone(r.staffDelta)),

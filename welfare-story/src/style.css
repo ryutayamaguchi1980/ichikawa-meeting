@@ -461,3 +461,42 @@ html, body, #app { height: 100%; }
   .travel .btn-grid { grid-template-columns: repeat(2, 1fr); }
 }
 .name-input { width: 100%; font: inherit; font-size: 18px; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 3px; background: #fff; }
+
+/* ---------------- Ver.0.5：場面タブ・設置マーカー・ケース一覧 ---------------- */
+.scene-nav:empty { display: none; }
+.scene-nav { flex-shrink: 0; padding: 4px 8px; background: #5a321c; border-left: 4px solid var(--ink); border-right: 4px solid var(--ink); }
+.scene-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.st-label { color: var(--cream); font-size: 12px; }
+.scene-tab { padding: 3px 10px; font-size: 13px; background: rgba(255,244,220,0.92); border: 2px solid var(--ink); border-radius: 3px; cursor: pointer; }
+.scene-tab.on { background: var(--gold); }
+.spot-marker { position: absolute; transform: translate(-50%, -50%); min-width: 34px; height: 34px; padding: 0 4px; border-radius: 17px; border: 3px solid var(--ink); background: rgba(255,244,220,0.9); cursor: pointer; display: flex; align-items: center; gap: 2px; box-shadow: 0 2px 0 var(--ink); z-index: 2; font-size: 15px; }
+.spot-marker.on { background: var(--gold); }
+.spot-marker .sm-adv { font-size: 14px; font-weight: bold; }
+.spot-marker .sm-adv.good { color: var(--green-dark); }
+.spot-marker .sm-adv.mid { color: #b07a20; }
+.spot-marker .sm-adv.bad { color: var(--red); }
+.talking .spot-marker, .talking .scene-tab { pointer-events: none; opacity: 0.4; }
+@media (max-width: 600px) { .scene-nav { border-left-width: 0; border-right-width: 0; padding: 3px 6px; } }
+.product-grid.compact { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 6px; }
+.product-grid.compact .product-icon { width: 64px; height: 64px; }
+.product-grid.compact .pc-name { font-size: 13px; }
+.product-grid.compact .pc-kind { font-size: 11px; }
+.case-results { display: grid; gap: 6px; }
+.case-row { background: rgba(255,255,255,0.5); border: 2px solid #c8a878; padding: 4px 8px; }
+.case-row summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 14px; }
+.case-row summary::-webkit-details-marker { display: none; }
+.cr-badge { display: grid; place-items: center; width: 26px; height: 26px; color: #fff; border: 2px solid var(--ink); background: #7a6a7a; }
+.cr-badge.rank-A { background: #e0703a; }
+.cr-badge.rank-B { background: #4e78b8; }
+.cr-name { min-width: 6em; }
+.cr-dz { flex: 1; font-size: 12px; color: #7a5a42; }
+.cr-pt { font-variant-numeric: tabular-nums; }
+.start-form { display: grid; gap: 8px; }
+.start-form label { font-size: 14px; }
+@media (max-width: 600px) {
+  .scene-tab { padding: 2px 6px; font-size: 11px; }
+  .spot-marker { min-width: 28px; height: 28px; font-size: 13px; }
+  .product-grid.compact { grid-template-columns: repeat(2, 1fr); }
+  .product-grid.compact .pc-more { font-size: 11px; min-height: 26px; padding: 1px 8px; }
+  .product-grid.compact .product-icon { width: 52px; height: 52px; }
+}

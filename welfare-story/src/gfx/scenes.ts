@@ -2,14 +2,10 @@
 
 import { Pix, C } from './pixel';
 import { drawFigure } from './characters';
-import { drawBar, drawTachi, drawWalker, drawPlanIcon } from './items';
+import { drawBar, drawTachi, drawWalker } from './items';
 import type { Speaker } from '../data/clients';
-import type { ProductId } from '../data/products';
-import type { PositionId } from '../data/floorplan';
-import type { Placement } from '../core/state';
 import { CMS, OFFICES, type CmId } from '../data/offices';
 import { STAFF, STAFF_ORDER, type StaffId } from '../data/staff';
-import { PLAN, POSITIONS } from '../data/floorplan';
 
 export const SW = 320;
 export const SH = 180;
@@ -26,7 +22,7 @@ export function drawFigureScaled(p: Pix, who: Person, cx: number, footY: number,
   p.ctx.drawImage(tmp, Math.round(cx - 14 * scale), Math.round(footY - 48 * scale), 28 * scale, 50 * scale);
 }
 
-function planks(p: Pix, y: number, h: number, a: string, b: string, line: string): void {
+export function planks(p: Pix, y: number, h: number, a: string, b: string, line: string): void {
   p.vgrad(0, y, SW, h, [b, a]);
   for (let i = 0; i < 6; i++) {
     const yy = y + Math.round((i * i * h) / 36) + 2;
@@ -37,7 +33,7 @@ function planks(p: Pix, y: number, h: number, a: string, b: string, line: string
   }
 }
 
-function plant(p: Pix, x: number, y: number): void {
+export function plant(p: Pix, x: number, y: number): void {
   p.box(x - 7, y - 12, 14, 12, '#c0683e', C.ink);
   p.hline(x - 6, y - 10, 12, '#d98a5a');
   const leaves: [number, number, number, number][] = [[0, -22, 6, 9], [-6, -18, 5, 6], [6, -18, 5, 6], [-3, -28, 4, 6], [4, -27, 4, 5]];
@@ -50,7 +46,7 @@ function plant(p: Pix, x: number, y: number): void {
   }
 }
 
-function windowFrame(p: Pix, x: number, y: number, w: number, h: number, sky: string[], night = false): void {
+export function windowFrame(p: Pix, x: number, y: number, w: number, h: number, sky: string[], night = false): void {
   p.rect(x - 3, y - 3, w + 6, h + 6, C.wood4);
   p.rect(x - 2, y - 2, w + 4, h + 4, C.wood2);
   p.vgrad(x, y, w, h, sky);
@@ -365,141 +361,6 @@ export function paintOffice(p: Pix, office: 'sakura' | 'aozora', hour: number, s
   plant(p, 300, 170);
 }
 
-// ---------------------------------------------------------------- 佐藤様宅（寝室・一人称視点）
-
-export interface SatoRoomOpts {
-  rug: boolean;
-  clothesCase: boolean;
-  placements: Placement[];
-  sato: 'sit' | 'stand' | 'none';
-  smile?: boolean;
-  daughter?: boolean;
-  evening?: boolean;
-  /** 設置した手すりがぐらつく（重大な問題）の表現 */
-  unstable?: boolean;
-}
-
-export function paintSatoRoom(p: Pix, o: SatoRoomOpts): void {
-  // 天井
-  p.vgrad(0, 0, SW, 30, ['#e6d6b8', '#f2e6cc']);
-  p.rect(0, 28, SW, 3, C.wood3);
-  // 梁（枕元側の上）
-  p.rect(36, 0, 96, 21, C.ink);
-  p.rect(37, 0, 94, 20, C.wood2);
-  p.rect(37, 0, 94, 3, C.wood1);
-  p.rect(37, 17, 94, 3, C.wood3);
-  for (let x = 42; x < 128; x += 13) p.hline(x, 9, 6, C.wood3);
-  // 照明（足元側。天井は石膏ボード）
-  p.rect(190, 0, 2, 8, C.inkSoft);
-  p.ellipse(191, 12, 13, 5, C.ink);
-  p.ellipse(191, 11, 12, 4, o.evening ? '#fff2b8' : '#f8f4ea');
-  p.hline(180, 14, 22, '#e8dcc0');
-  // 壁
-  p.vgrad(0, 31, SW, 111, ['#f4e6cc', '#ead6b2']);
-  for (let y = 36; y < 140; y += 10) for (let x = (y / 10) % 2 ? 4 : 10; x < SW; x += 12) p.px(x, y, '#e2caa2');
-  p.rect(0, 128, SW, 12, '#d8bc90');
-  p.hline(0, 128, SW, C.wood2);
-  // 窓とカーテン
-  windowFrame(p, 54, 34, 66, 44, o.evening ? ['#2f3a6a', '#5a5a8a'] : [C.sky1, C.sky2], o.evening);
-  p.rect(46, 30, 12, 56, '#9fc0a0');
-  p.rect(116, 30, 12, 56, '#9fc0a0');
-  for (const x of [48, 52, 118, 122]) p.vline(x, 30, 56, '#7fa080');
-  p.rect(44, 28, 86, 3, C.wood3);
-  // タンス（枕側）
-  p.rect(2, 56, 36, 86, C.ink);
-  p.rect(3, 57, 34, 84, C.wood2);
-  p.rect(3, 57, 34, 3, C.wood1);
-  for (let i = 0; i < 5; i++) {
-    p.box(5, 62 + i * 15, 30, 13, C.wood1, C.wood4);
-    p.rect(17, 67 + i * 15, 6, 2, C.wood4);
-  }
-  // 床
-  planks(p, 140, 40, C.floorA, C.floorB, C.floorC);
-  // 出入口（右）と暗い廊下
-  p.rect(252, 34, 52, 108, C.ink);
-  p.rect(256, 38, 44, 102, C.wood3);
-  p.vgrad(258, 40, 40, 100, o.evening ? ['#1c1a2a', '#2c2838', '#3a3240'] : ['#5a4a42', '#6a584c', '#7a6656']);
-  p.rect(268, 70, 16, 30, o.evening ? '#26222e' : '#7a6a5a');
-  p.rect(252, 140, 52, 3, C.wood4);
-  p.rect(298, 40, 6, 100, '#b98a5c');
-  // 衣装ケース
-  if (o.clothesCase) {
-    p.rect(222, 106, 30, 36, C.ink);
-    for (let i = 0; i < 3; i++) {
-      p.rect(223, 107 + i * 11, 28, 10, '#dfe8ee');
-      p.rect(224, 108 + i * 11, 26, 3, '#f6fafc');
-      p.rect(232, 112 + i * 11, 10, 2, '#a8b8c4');
-      p.rect(226, 112 + i * 11, 4, 3, ['#e98fa6', '#a8d0b0', '#f7d774'][i]);
-    }
-  }
-  // ベッド
-  p.rect(40, 86, 8, 56, C.ink);
-  p.rect(41, 87, 6, 54, C.wood2);
-  p.rect(48, 110, 150, 6, C.ink);
-  p.rect(48, 116, 150, 18, C.ink);
-  p.rect(49, 116, 148, 17, C.wood2);
-  p.rect(49, 116, 148, 2, C.wood1);
-  p.rect(50, 134, 6, 8, C.wood4);
-  p.rect(188, 134, 6, 8, C.wood4);
-  p.rect(48, 102, 150, 10, C.ink);
-  p.rect(49, 103, 148, 9, '#f4f2ee');
-  // 掛け布団
-  p.rect(84, 98, 112, 14, C.ink);
-  p.rect(85, 99, 110, 12, '#f0c0a8');
-  for (let x = 88; x < 194; x += 8) p.rect(x, 102, 4, 4, '#f8dccc');
-  p.rect(85, 109, 110, 2, '#d8a088');
-  // 枕
-  p.ellipse(64, 99, 14, 6, C.ink);
-  p.ellipse(64, 99, 13, 5, C.white);
-  p.hline(54, 101, 20, '#e2e6ec');
-  // 敷物
-  if (o.rug) {
-    p.rect(148, 146, 76, 20, C.ink);
-    p.dither(149, 147, 74, 18, '#c8604a', '#e08a5a', 0.4);
-    for (let x = 152; x < 222; x += 8) p.rect(x, 150, 4, 10, '#f0b070');
-    for (let x = 148; x < 224; x += 2) p.px(x, 166, '#f0d0a0');
-    // めくれた角
-    p.rect(214, 146, 10, 4, '#a04a3a');
-    p.line(214, 146, 222, 142, C.ink);
-  }
-  // 福祉用具（奥から順に）
-  const order: PositionId[] = ['hall', 'door', 'foot', 'head'];
-  for (const pos of order) for (const pl of o.placements.filter((x) => x.position === pos)) drawRoomProduct(p, pl.product, pl.position, o.unstable);
-  // 人物
-  if (o.daughter) drawFigureScaled(p, 'daughter', 214, 172, 2, 'stand', !!o.smile);
-  if (o.sato === 'sit') drawFigureScaled(p, 'sato', 106, 142, 2, 'sit', !!o.smile);
-  if (o.sato === 'stand') drawFigureScaled(p, 'sato', 106, 156, 2, 'stand', !!o.smile);
-  // 夜の雰囲気
-  if (o.evening) {
-    p.ctx.fillStyle = 'rgba(30,30,80,0.22)';
-    p.ctx.fillRect(0, 0, SW, SH);
-  }
-}
-
-function drawRoomProduct(p: Pix, product: ProductId, pos: PositionId, unstable?: boolean): void {
-  if (pos === 'toilet') return; // トイレは寝室からは見えない（間取り図で表示）
-  if (pos === 'hall') {
-    if (product === 'bar') drawBar(p, 284, 46, 132, 0.8);
-    else if (product === 'tachi' || product === 'frame') drawTachi(p, 284, 138, 0.7);
-    else drawWalker(p, 284, 138, 0.7);
-    return;
-  }
-  const x = pos === 'head' ? 70 : pos === 'foot' ? 190 : 242;
-  if (product === 'bar') {
-    drawBar(p, x, pos === 'head' ? 21 : 30, 148, 1.4);
-    if (unstable && pos === 'foot') {
-      for (const yy of [36, 64]) {
-        p.line(x - 10, yy, x - 6, yy + 4, C.red);
-        p.line(x + 10, yy, x + 6, yy + 4, C.red);
-      }
-    }
-  } else if (product === 'tachi' || product === 'frame') {
-    drawTachi(p, x, 158, 1.4);
-  } else {
-    drawWalker(p, x - 6, 162, 1.4);
-  }
-}
-
 // ---------------------------------------------------------------- 田中様宅（居間）
 
 export interface LivingOpts {
@@ -558,81 +419,3 @@ export function paintLivingRoom(p: Pix, o: LivingOpts): void {
   drawFigureScaled(p, o.who, 186, 158, 2, 'stand', o.smile);
 }
 
-// ---------------------------------------------------------------- 間取り図
-
-export interface PlanOpts {
-  placements: Placement[];
-  rug: boolean;
-  clothesCase: boolean;
-  showBeam: boolean;
-  showRug: boolean;
-  showRoute: boolean;
-}
-
-export function paintPlan(p: Pix, o: PlanOpts): void {
-  p.dither(0, 0, SW, SH, '#f6ecd6', '#eadcc0', 0.3);
-  for (let x = 0; x < SW; x += 8) p.vline(x, 0, SH, '#ecdfc4');
-  for (let y = 0; y < SH; y += 8) p.hline(0, y, SW, '#ecdfc4');
-  const room = (r: { x: number; y: number; w: number; h: number }, floor: string) => {
-    p.rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, C.ink);
-    p.rect(r.x, r.y, r.w, r.h, floor);
-  };
-  room(PLAN.bedroom, '#e4c08e');
-  for (let x = PLAN.bedroom.x; x < PLAN.bedroom.x + PLAN.bedroom.w; x += 12) p.vline(x, PLAN.bedroom.y, PLAN.bedroom.h, '#d6ae7a');
-  room(PLAN.hall, '#d8b484');
-  room(PLAN.toilet, '#e6eef0');
-  // 部屋の接続部（寝室の扉・トイレの入口）
-  p.rect(PLAN.door.x - 2, PLAN.door.y, 12, PLAN.door.h, '#d8b484');
-  p.rect(262, PLAN.toilet.y + PLAN.toilet.h - 2, 28, 14, '#e6eef0');
-  // 開き戸の軌跡
-  p.line(PLAN.door.x + 2, PLAN.door.y, PLAN.door.x - 16, PLAN.door.y + 12, C.wood4);
-  // 便器
-  p.ellipse(276, 62, 8, 10, C.ink);
-  p.ellipse(276, 62, 7, 9, C.white);
-  p.rect(268, 46, 16, 6, C.ink);
-  p.rect(269, 47, 14, 4, C.white);
-  // 窓
-  p.rect(PLAN.window.x - 3, PLAN.window.y, 3, PLAN.window.h, C.sky1);
-  // ベッド
-  const b = PLAN.bed;
-  p.box(b.x, b.y, b.w, b.h, '#f4f2ee', C.ink);
-  p.box(b.x + 4, b.y + 4, b.w - 8, 16, C.white, C.inkSoft);
-  p.rect(b.x + 1, b.y + 26, b.w - 2, b.h - 27, '#f0c0a8');
-  for (let y = b.y + 30; y < b.y + b.h - 4; y += 8) p.rect(b.x + 6, y, b.w - 12, 2, '#f8dccc');
-  // タンス
-  const ch = PLAN.chest;
-  p.box(ch.x, ch.y, ch.w, ch.h, C.wood2, C.ink);
-  p.hline(ch.x + 2, ch.y + ch.h - 4, ch.w - 4, C.wood4);
-  // 敷物
-  if (o.rug) {
-    const r = PLAN.rug;
-    p.rect(r.x, r.y, r.w, r.h, C.ink);
-    p.dither(r.x + 1, r.y + 1, r.w - 2, r.h - 2, '#c8604a', '#e08a5a', 0.4);
-    if (o.showRug) {
-      p.line(r.x + r.w - 8, r.y + r.h, r.x + r.w, r.y + r.h - 8, C.yellow);
-    }
-  }
-  // 衣装ケース
-  const cs = o.clothesCase ? PLAN.clothesCase : PLAN.clothesCaseMoved;
-  p.box(cs.x, cs.y, cs.w, cs.h, '#dfe8ee', C.ink);
-  p.hline(cs.x + 2, cs.y + cs.h / 2, cs.w - 4, '#a8b8c4');
-  // 梁
-  if (o.showBeam) {
-    p.dashed(PLAN.bedroom.x, PLAN.beamY, PLAN.bedroom.w, C.wood4, 4, 2);
-    p.dashed(PLAN.bedroom.x, PLAN.beamY + 1, PLAN.bedroom.w, C.wood4, 4, 2);
-  }
-  // 動線（ベッド→扉→廊下→トイレ）
-  if (o.showRoute) {
-    const pts: [number, number][] = [[86, 64], [140, 80], [186, 128], [214, 132], [250, 132], [272, 118], [276, 78]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
-      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-      for (let k = 0; k < n; k += 4) p.rect(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, 2, 2, '#4f9e86');
-    }
-  }
-  // 提案中の福祉用具
-  for (const pl of o.placements) {
-    const pos = POSITIONS[pl.position];
-    drawPlanIcon(p, pl.product, pos.x, pos.y);
-  }
-}

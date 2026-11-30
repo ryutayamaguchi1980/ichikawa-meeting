@@ -50,7 +50,7 @@ export function renderOffice(app: App): void {
       h('span', { class: 'who-style' }, cm.style),
     ),
     h('div', { class: 'bar-actions' }, ...SALES_ACTIONS.map((a) => {
-      const used = (s.salesLog[salesKey(s.day, cmId, a.id)] ?? 0) > 0;
+      const used = (s.salesLog[salesKey(s, cmId, a.id)] ?? 0) > 0;
       const badge = a.id === 'report' && topics.own.length ? '●' : '';
       return actionBtn(ui, {
         label: a.label + badge,

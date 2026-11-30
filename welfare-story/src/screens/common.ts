@@ -3,10 +3,11 @@
 import { h } from '../ui/dom';
 import { actionBtn } from '../ui/ui';
 import { audio } from '../core/audio';
-import { fmtTime, fmtDuration, DAY_END } from '../core/time';
+import { fmtTime, fmtDuration, DAY_END, dayLabel } from '../core/time';
 import { LOCATIONS } from '../data/locations';
 import { OFFICES, CMS, GREET_LINES, type OfficeId } from '../data/offices';
 import { STAFF } from '../data/staff';
+import { CASES, casesOfWeek, SCENE_LABEL, type SceneId } from '../data/cases';
 import { fmtYen } from '../core/state';
 import type { App } from './app';
 import type { Line } from '../data/clients';
@@ -28,7 +29,7 @@ export function renderHud(app: App): void {
   };
   hud.append(
     h('div', { class: 'hud-time window small' },
-      h('span', { class: 'hud-day' }, `${s.day}日目`),
+      h('span', { class: 'hud-day' }, dayLabel(s.week, s.day)),
       h('span', { class: 'hud-clock' }, fmtTime(s.time)),
       h('span', { class: `hud-left ${s.time > DAY_END ? 'ot' : ''}` }, s.finished ? '' : s.time > DAY_END ? `残業中 ${fmtDuration(s.time - DAY_END)}` : `残り${fmtDuration(left)}`),
     ),
@@ -47,15 +48,20 @@ export function openMenu(app: App): void {
   const planEl = plan.list.length
     ? h('ol', { class: 'todo' }, ...plan.list.map((l, i) => h('li', { class: i < plan.step ? 'ok' : '' }, LOCATIONS[l].short)))
     : h('p', { class: 'note' }, '今日は予定を立てていません。');
-  const todo = h('ul', { class: 'todo' },
-    h('li', { class: s.tanaka.done ? 'ok' : '' }, `田中様のモニタリング（期限：2日目）${s.tanaka.done ? ' … 済' : ''}`),
-    h('li', { class: s.sato.proposal ? 'ok' : '' }, s.sato.referred ? `佐藤様のアセスメント・提案${s.sato.proposal ? ' … 済' : ''}` : '新規依頼の獲得（居宅営業）'),
-    h('li', { class: s.sato.monitored ? 'ok' : '' }, `佐藤様のモニタリング（設置の2日後）${s.sato.monitored ? ' … 済' : ''}`),
-    s.suzuki.referred ? h('li', { class: s.suzuki.done ? 'ok' : '' }, `鈴木様への訪問・納品${s.suzuki.done ? ' … 済' : ''}`) : null,
-    h('li', { class: s.lunchTaken ? 'ok' : '' }, `昼休憩（60分）${s.lunchTaken ? ' … 済' : ''}`),
-    h('li', { class: s.adminDone ? 'ok' : '' }, `事務処理（60分・店舗）${s.adminDone ? ' … 済' : ''}`),
-  );
-  const journal = h('ol', { class: 'journal' }, ...s.journal.slice(-12).map((j) => h('li', {}, `${j.day}日目 ${fmtTime(j.time)}　${j.text}`)));
+  const todoItems: HTMLElement[] = [];
+  if (s.week === 1) todoItems.push(h('li', { class: s.tanaka.done ? 'ok' : '' }, `田中様のモニタリング（期限：水曜）${s.tanaka.done ? ' … 済' : ''}`));
+  for (const id of casesOfWeek(s.week)) {
+    const st = s.cases[id];
+    if (!st?.referred) continue;
+    const c = CASES[id];
+    todoItems.push(h('li', { class: st.monitored ? 'ok' : '' }, `${c.name}様：${!st.proposal ? 'アセスメント・提案' : !st.monitored ? 'モニタリング（設置の2日後）' : '対応済み'}`));
+  }
+  if (s.week === 1 && !s.cases.sato?.referred) todoItems.push(h('li', {}, '新規依頼の獲得（居宅営業）'));
+  if (s.week === 1 && s.suzuki.referred) todoItems.push(h('li', { class: s.suzuki.done ? 'ok' : '' }, `鈴木様への訪問・納品${s.suzuki.done ? ' … 済' : ''}`));
+  todoItems.push(h('li', { class: s.lunchTaken ? 'ok' : '' }, `昼休憩（60分）${s.lunchTaken ? ' … 済' : ''}`));
+  todoItems.push(h('li', { class: s.adminDone ? 'ok' : '' }, `事務処理（店舗）${s.adminDone ? ' … 済' : ''}`));
+  const todo = h('ul', { class: 'todo' }, ...todoItems);
+  const journal = h('ol', { class: 'journal' }, ...s.journal.slice(-12).map((j) => h('li', {}, `${dayLabel(j.week, j.day)} ${fmtTime(j.time)}　${j.text}`)));
   const soundBtn = h('button', {
     class: 'btn small',
     onclick: () => {
@@ -87,7 +93,8 @@ export function travelGroup(app: App, title = '移動する'): HTMLElement {
       const L = LOCATIONS[d.id];
       const plan = g.todayPlan();
       const next = plan.list[plan.step] === d.id;
-      const pending = next ? '次の予定' : d.id === 'tanakaHome' && !g.s.tanaka.done ? '要訪問' : d.id === 'satoHome' && g.s.day === 3 && !g.s.sato.monitored && g.s.sato.proposal ? 'モニタリング' : '';
+      const cid = g.caseAt(d.id);
+      const pending = next ? '次の予定' : d.id === 'tanakaHome' && !g.s.tanaka.done ? '要訪問' : cid && g.caseMode(cid) === 'monitor' ? 'モニタリング' : cid && !g.s.cases[cid]?.proposal ? '新規' : '';
       return actionBtn(app.ui, {
         label: L.short + (pending ? `【${pending}】` : ''),
         sub: `移動${d.minutes}分`,
@@ -122,7 +129,23 @@ export async function afterAction(app: App, r: { lines: Line[]; toasts: Toast[] 
 }
 
 function clientKindOf(id: string): ClientKind | null {
-  return id === 'satoHome' ? 'sato' : id === 'tanakaHome' ? 'tanaka' : id === 'suzukiHome' ? 'suzuki' : null;
+  if (id === 'tanakaHome') return 'tanaka';
+  if (id === 'suzukiHome') return 'suzuki';
+  const c = (Object.keys(CASES) as (keyof typeof CASES)[]).find((k) => CASES[k].home === id);
+  return c ?? null;
+}
+
+/** 絵の左上の、場面切り替えタブ（寝室・廊下・トイレなど） */
+export function sceneTabs(app: App, scenes: SceneId[], current: SceneId, onPick: (s: SceneId) => void): void {
+  if (scenes.length < 2) return;
+  app.ui.sceneNav.append(h('div', { class: 'scene-tabs' }, h('span', { class: 'st-label' }, '場面：'), ...scenes.map((sc) => h('button', {
+    class: `scene-tab ${sc === current ? 'on' : ''}`,
+    onclick: () => {
+      if (app.ui.busy) return;
+      audio.play('click');
+      onPick(sc);
+    },
+  }, SCENE_LABEL[sc]))));
 }
 
 /**
@@ -136,7 +159,7 @@ export function clientGuard(app: App, minutes: number, kind: ClientKind, run: ()
     void app.ui.say([{ who: 'narration', text: c.blocked }]);
     return;
   }
-  if (c.overtime <= 0 || g.s.rushDays.includes(g.s.day)) {
+  if (c.overtime <= 0 || g.s.rushDays.includes(g.dk)) {
     void run();
     return;
   }
@@ -244,47 +267,33 @@ export function callMe(g: Game, home: string): string {
   return n >= 3 && s.playerName ? `${s.playerName}さん` : 'パナ・ビー・エムさん';
 }
 
+/** 到着時の会話 */
 export function arrivalLines(g: Game): Line[] {
   const s = g.s;
-  switch (s.location) {
-    case 'sakura':
-    case 'aozora':
-      return (s.visits[`${s.day}:${s.location}`] ?? 0) <= 1 ? GREET_LINES[s.location] : [];
-    case 'suzukiHome':
-      return s.suzuki.done
-        ? [{ who: 'suzuki', text: `あら、${callMe(g, 'suzukiHome')}。また来てくれたの。歩行車のおかげで、毎日が楽しいわ。`, face: 'smile' }]
-        : [
-            { who: 'suzuki', text: 'まあ、わざわざありがとう。鈴木です。どうぞ上がって。', face: 'smile' },
-            { who: 'player', text: '（外出が不安とのこと。まずは様子を確認しよう）' },
-          ];
-    case 'tanakaHome':
-      return s.tanaka.done
-        ? [{ who: 'tanaka', text: `おう、${callMe(g, 'tanakaHome')}。また来てくれたのか。調子はいいよ。`, face: 'smile' }]
-        : [
-            { who: 'tanaka', text: `おお、${callMe(g, 'tanakaHome')}か。待ってたよ。`, face: 'smile' },
-            { who: 'player', text: '（歩行車の使い方に不安があるとのこと。まずは様子を確認しよう）' },
-          ];
-    case 'satoHome': {
-      const mode = g.satoMode();
-      if (mode === 'assess' && !s.sato.checks.length) {
-        return [
-          { who: 'daughter', text: 'パナ・ビー・エムさんですね。お待ちしていました。どうぞ、母の部屋へ。' },
-          { who: 'sato', text: 'わざわざすみませんねえ。佐藤花子です。', face: 'smile' },
-          { who: 'player', text: '（部屋の中の気になるところをタップして確認しよう。確認には時間がかかる）' },
-        ];
-      }
-      if (mode === 'waiting') {
-        return [{ who: 'daughter', text: `あら、${callMe(g, 'satoHome')}、また来てくださったんですね。母は手すりを使ってみているところです。` }];
-      }
-      if (mode === 'monitor') {
-        return [
-          { who: 'daughter', text: `${callMe(g, 'satoHome')}、お待ちしていました。母が使ってみた様子をお伝えしますね。` },
-          ...(callMe(g, 'satoHome').includes('パナ') ? [] : [{ who: 'sato' as const, text: `${callMe(g, 'satoHome')}、いつもありがとうね。`, face: 'smile' as const }]),
-        ];
-      }
-      return [];
-    }
-    default:
-      return [];
+  const loc = s.location;
+  if (loc === 'sakura' || loc === 'aozora') {
+    if ((s.visits[`${g.dk}:${loc}`] ?? 0) > 1) return [];
+    const first = OFFICES[loc].cms[0];
+    return g.familiarity(first) >= 2 ? [{ who: CMS[first].speaker, text: `あら、${g.cmCalls(first)}。いらっしゃい。`, face: 'smile' }] : GREET_LINES[loc];
   }
+  if (loc === 'tanakaHome') {
+    return s.tanaka.done
+      ? [{ who: 'tanaka', text: `おう、${callMe(g, 'tanakaHome')}。また来てくれたのか。調子はいいよ。`, face: 'smile' }]
+      : [{ who: 'tanaka', text: `おお、${callMe(g, 'tanakaHome')}か。待ってたよ。`, face: 'smile' }, { who: 'player', text: '（歩行車の使い方に不安があるとのこと。まずは様子を確認しよう）' }];
+  }
+  if (loc === 'suzukiHome') {
+    return s.suzuki.done
+      ? [{ who: 'suzuki', text: `あら、${callMe(g, 'suzukiHome')}。歩行車のおかげで、毎日が楽しいわ。`, face: 'smile' }]
+      : [{ who: 'suzuki', text: 'まあ、わざわざありがとう。鈴木です。どうぞ上がって。', face: 'smile' }, { who: 'player', text: '（外出が不安とのこと。まずは様子を確認しよう）' }];
+  }
+  const id = g.caseAt(loc);
+  if (!id) return [];
+  const c = CASES[id];
+  const st = s.cases[id]!;
+  const mode = g.caseMode(id);
+  const name = callMe(g, loc);
+  if (mode === 'assess' && !st.checks.length) return [...c.greet, { who: 'player', text: '（気になるところをタップして確認しよう。確認には時間がかかる）' }];
+  if (mode === 'waiting') return [{ who: c.familySpeaker, text: `あら、${name}、また来てくださったんですね。いま、使ってみているところです。` }];
+  if (mode === 'monitor') return [{ who: c.familySpeaker, text: `${name}、お待ちしていました。使ってみた様子をお伝えしますね。` }, ...(name.includes('パナ') ? [] : [{ who: c.speaker, text: `${name}、いつもありがとうね。`, face: 'smile' as const }])];
+  return [{ who: c.speaker, text: `${name}、こんにちは。` }];
 }

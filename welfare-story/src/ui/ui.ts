@@ -17,6 +17,8 @@ export class UI {
   readonly overlay: HTMLElement;
   readonly panel: HTMLElement;
   readonly bar: HTMLElement;
+  /** 絵のすぐ下の、場面切り替えタブの帯 */
+  readonly sceneNav: HTMLElement;
   readonly toasts: HTMLElement;
   private anim: number | null = null;
   private dialogActive = false;
@@ -29,8 +31,9 @@ export class UI {
     this.sceneWrap = h('div', { class: 'scene' }, this.canvas, this.overlay);
     this.panel = h('div', { class: 'panel' });
     this.bar = h('div', { class: 'bar' });
+    this.sceneNav = h('div', { class: 'scene-nav' });
     this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    this.root = h('div', { class: 'game' }, this.hud, this.sceneWrap, this.bar, this.panel, this.toasts);
+    this.root = h('div', { class: 'game' }, this.hud, this.sceneWrap, this.sceneNav, this.bar, this.panel, this.toasts);
     mount.append(this.root);
   }
 
@@ -59,6 +62,7 @@ export class UI {
 
   clearOverlay(): void {
     clear(this.overlay);
+    clear(this.sceneNav);
   }
 
   /** シーン上のタップ領域（320x180 座標をパーセントに変換） */

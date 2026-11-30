@@ -3,7 +3,8 @@
 import { h } from '../ui/dom';
 import { actionBtn } from '../ui/ui';
 import { paintStore } from '../gfx/scenes';
-import { fmtTime, LAST_DAY, LUNCH_FROM, DAY_END } from '../core/time';
+import { fmtTime, LAST_DAY, LUNCH_FROM, DAY_END, dayLabel } from '../core/time';
+import { CASES, casesOfWeek } from '../data/cases';
 import { fmtYen } from '../core/state';
 import { CMS } from '../data/offices';
 import { LOCATIONS } from '../data/locations';
@@ -33,20 +34,25 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
 
   const schedule = (): Line[] => {
     const L = (text: string): Line => ({ who: 'senior', text });
-    const lines: Line[] = [L(`今日は${s.day}日目。ホワイトボードの予定を確認しましょう。`)];
-    lines.push(L(s.tanaka.done ? '田中様のモニタリングは対応済みね。' : `田中様のモニタリング：期限は2日目まで。${s.day >= 2 ? '今日中に必ず！' : ''}`));
-    if (!s.sato.referred) lines.push(L('新規の依頼はまだないわ。居宅のケアマネさんに営業してみましょう。'));
-    else if (!s.sato.proposal) lines.push(L(`佐藤様（${s.sato.referredBy ? CMS[s.sato.referredBy].name : ''}の担当）：アセスメントと提案がまだよ。`));
-    else if (!s.sato.monitored) lines.push(L(s.day >= LAST_DAY ? '佐藤様：今日はモニタリングの日よ。' : '佐藤様：設置の2日後（遅くとも最終日）にモニタリングに伺う予定よ。'));
-    else lines.push(L('佐藤様：モニタリング済み。結果をケアマネさんに報告できているかしら。'));
-    if (s.suzuki.referred && !s.suzuki.done) lines.push(L(`鈴木様（${CMS[s.suzuki.referredBy!].name}の紹介）：訪問がまだよ。`));
+    const lines: Line[] = [L(`今日は${dayLabel(s.week, s.day)}。ホワイトボードの予定を確認しましょう。`)];
+    if (s.week === 1) lines.push(L(s.tanaka.done ? '田中様のモニタリングは対応済みね。' : `田中様のモニタリング：期限は水曜まで。${s.day >= 3 ? '今日中に必ず！' : ''}`));
+    if (s.week === 1 && !s.cases.sato?.referred) lines.push(L('新規の依頼はまだないわ。ケアマネさんに何度か顔を出して、覚えてもらいましょう。'));
+    for (const id of casesOfWeek(s.week)) {
+      const st = s.cases[id];
+      if (!st?.referred) continue;
+      const nm = CASES[id].name;
+      if (!st.proposal) lines.push(L(`${nm}様（${st.referredBy ? CMS[st.referredBy].name : ''}の担当）：アセスメントと提案がまだよ。`));
+      else if (!st.monitored) lines.push(L(game.caseMode(id) === 'monitor' ? `${nm}様：今日はモニタリングに行けるわ。` : `${nm}様：設置の2日後にモニタリングよ。`));
+      else lines.push(L(`${nm}様：モニタリング済み。結果をケアマネさんに報告できているかしら。`));
+    }
+    if (s.week === 1 && s.suzuki.referred && !s.suzuki.done) lines.push(L(`鈴木様（${CMS[s.suzuki.referredBy!].name}の紹介）：訪問がまだよ。`));
     lines.push(L(`お昼休憩は${fmtTime(LUNCH_FROM)}から取れるわ。事務処理は店舗でね。営業終了は${fmtTime(DAY_END)}。`));
     return lines;
   };
 
   const status = () => {
-    const rentRows = s.rentals.map((r) => h('li', {}, `${r.label}：${fmtYen(PRODUCTS[r.product].rentPerDay)}／日`));
-    const hist = s.income.map((i) => h('li', {}, `${i.day}日目：${fmtYen(i.amount)}`));
+    const rentRows = s.rentals.map((r) => h('li', {}, `${r.label}：${fmtYen(PRODUCTS[r.product].rentPerDay ?? 0)}／日`));
+    const hist = s.income.map((i) => h('li', {}, `${dayLabel(i.week, i.day)}：${fmtYen(i.amount)}`));
     void ui.modal('お店の状況', h('div', {},
       h('p', {}, `所持金：${fmtYen(s.money)}`),
       h('h3', {}, 'あなたの担当でレンタル中の福祉用具'),
@@ -91,7 +97,7 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
       : h('span', { class: 'note' }, 'まだ立てていません'),
   );
 
-  const endLabel = s.day >= LAST_DAY ? '4日間の業務を終える' : '今日の業務を終える';
+  const endLabel = s.day >= LAST_DAY ? '今週の業務を終える' : '今日の業務を終える';
 
   // 絵の下の行動バー：選んだスタッフとだけ話す
   const sel = STAFF[selectedStaff];
@@ -105,13 +111,13 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
     },
   }, STAFF[id].name, id === 'nakamura' && game.staffTopics('nakamura').length ? h('span', { class: 'dot' }, '●') : null)));
   const acts = STAFF_ACTIONS.filter((a) => (a.id !== 'help' || sel.special === 'admin') && (a.id !== 'accompany' || sel.special === 'accompany')).map((a) => {
-    const used = (s.staffLog[`${s.day}:${selectedStaff}:${a.id}`] ?? 0) > 0;
+    const used = (s.staffLog[`${game.dk}:${selectedStaff}:${a.id}`] ?? 0) > 0;
     const dot = a.id === 'report' && selectedStaff === 'nakamura' && game.staffTopics('nakamura').length ? '●' : '';
     return actionBtn(ui, {
       label: a.label + dot,
       sub: a.id === 'accompany' ? `同行費${fmtYen(ACCOMPANY_FEE)}` : a.id === 'help' ? '事務処理30分に' : `${a.minutes}分${used && a.id !== 'report' ? '・済' : ''}`,
-      done: (used && a.id !== 'report') || (a.id === 'help' && s.helpedDays.includes(s.day)) || (a.id === 'accompany' && s.accompanyDays.includes(s.day)),
-      disabled: a.id === 'help' ? game.canStaffHelp(selectedStaff) : a.id === 'accompany' ? game.canAccompany() : null,
+      done: (used && a.id !== 'report') || (a.id === 'help' && s.helpedDays.includes(game.dk)) || (a.id === 'accompany' && s.accompanyDays.includes(game.dk)),
+      disabled: a.id === 'help' ? game.canStaffHelp(selectedStaff) : a.id === 'accompany' ? game.canAccompany() : game.canSpend(a.minutes),
       onClick: () => void afterAction(app, game.doStaff(selectedStaff, a.id)),
     });
   });
@@ -146,7 +152,7 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
       }),
       actionBtn(ui, {
         label: '事務処理',
-        sub: s.adminDone ? '本日済' : `${game.adminMinutes()}分${s.helpedDays.includes(s.day) ? '（手伝いあり）' : ''}`,
+        sub: s.adminDone ? '本日済' : `${game.adminMinutes()}分${s.helpedDays.includes(game.dk) ? '（手伝いあり）' : ''}`,
         done: s.adminDone,
         disabled: s.adminDone ? '今日の事務処理は済んでいます。' : null,
         onClick: () => void afterAction(app, game.doAdmin()),
@@ -156,12 +162,14 @@ export function renderStore(app: App, onEndDay: () => void, onPlan: () => void):
       actionBtn(ui, {
         label: endLabel,
         sub: s.adminDone ? '退勤' : `事務処理（${game.adminMinutes()}分）をしてから退勤`,
-        primary: s.day >= LAST_DAY && s.sato.monitored,
+        primary: s.day >= LAST_DAY,
         onClick: () => {
           const warn: string[] = [];
-          if (s.day >= LAST_DAY && s.sato.proposal && !s.sato.monitored) warn.push('佐藤様のモニタリングがまだです。');
-          if (s.day <= 2 && !s.tanaka.done) warn.push(`田中様のモニタリングがまだです${s.day === 2 ? '（期限は今日。解約されてしまうかもしれません）' : ''}。`);
-          if (s.day === 1 && !s.sato.referred) warn.push('新規依頼をまだ獲得していません。');
+          for (const id of casesOfWeek(s.week)) {
+            const st = s.cases[id];
+            if (s.day >= LAST_DAY && st?.referred && !st.monitored) warn.push(`${CASES[id].name}様の${st.proposal ? 'モニタリング' : '提案'}がまだです。`);
+          }
+          if (s.week === 1 && s.day <= 3 && !s.tanaka.done) warn.push(`田中様のモニタリングがまだです${s.day === 3 ? '（期限は今日。解約されてしまうかもしれません）' : ''}。`);
           if (plan.list.length && plan.step < plan.list.length) warn.push('今日の予定をまだ回りきっていません。');
           if (!warn.length) {
             onEndDay();
@@ -202,8 +210,9 @@ export function openPlanner(app: App): Promise<void> {
     };
     const hintFor = (id: string): string => {
       const s = game.s;
-      if (id === 'tanakaHome') return s.tanaka.done ? '対応済み' : 'モニタリング（期限2日目）';
-      if (id === 'satoHome') return !s.sato.proposal ? 'アセスメント・提案' : s.day >= 3 && !s.sato.monitored ? 'モニタリング' : '設置済み';
+      if (id === 'tanakaHome') return s.tanaka.done ? '対応済み' : 'モニタリング（期限：水曜）';
+      const cid = game.caseAt(id as never);
+      if (cid) return !s.cases[cid]?.proposal ? 'アセスメント・提案' : game.caseMode(cid) === 'monitor' ? 'モニタリング' : '設置済み';
       if (id === 'suzukiHome') return s.suzuki.done ? '納品済み' : '訪問・納品';
       return '営業・報告';
     };
@@ -215,7 +224,7 @@ export function openPlanner(app: App): Promise<void> {
       h('div', { class: 'group-title' }, '行き先'),
       btns,
     );
-    void ui.modal(`${game.s.day}日目の予定を立てる`, body, [
+    void ui.modal(`${dayLabel(game.s.week, game.s.day)}の予定を立てる`, body, [
       { label: '予定を立てずに始める', onClick: () => { game.setPlan([]); resolve(); } },
       { label: 'この予定で始める', primary: true, onClick: () => { game.setPlan(chosen as never); resolve(); } },
     ]).then(() => resolve());
